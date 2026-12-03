@@ -25,6 +25,8 @@ public static class ConstructorAtlas
                 "Assets/Resources/Extras/Efectos", "Assets/Resources/Extras/Detalles", "Assets/Resources/Extras/Pared",
                 "Assets/Resources/Extras/Martillos", "Assets/Resources/Extras/Poderes", "Assets/Resources/Extras/Accesorios",
                 "Assets/Resources/Extras/Mini", "Assets/Resources/Extras/Ira" },
+        // Navidad y Halloween: decenas de tramos de guirnalda, copos y adornos con la misma textura = muchas menos llamadas de dibujo.
+        new[] { "AtlasTemporada", "Assets/Resources/Extras/Temporada" },
     };
 
     [MenuItem("Demoledor/Crear atlas de sprites")]
