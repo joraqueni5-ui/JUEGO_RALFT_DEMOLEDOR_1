@@ -100,6 +100,16 @@ public class PoderRecogible : MonoBehaviour
 
             Provisional.CrearTexto(visual, "Simbolo", datos.simbolo, 0.5f, Color.white, orden + 1);
         }
+        // Temporada: envuelto para regalo (lazo rojo) o con un murciélago encima.
+        Sprite lazo = Temporada.Arte("lazo");
+        if (lazo != null)
+        {
+            SpriteRenderer l = Provisional.Crear(visual, "LazoTemporada", lazo, Color.white, orden + 2);
+            float e = 0.62f / Mathf.Max(0.01f, lazo.bounds.size.x);
+            l.transform.localScale = new Vector3(e, e, 1f);
+            l.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            lista.Add(l);
+        }
         dibujos = lista.ToArray();
     }
 
@@ -127,6 +137,7 @@ public class PoderRecogible : MonoBehaviour
 
         tomado = true;
         GestorAudio.Reproducir(Snd.PoderRecoger);
+        Temporada.Sonar(Temporada.SonidoPoder, 0.55f);
         string mensaje = jugador.AplicarPoder(datos);
         string texto = !string.IsNullOrEmpty(mensaje) ? mensaje : datos.mensajeRecogido;
         TextoFlotante.Mostrar(jugador.Centro + Vector2.up * 1.3f, texto, datos.colorAro);

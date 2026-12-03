@@ -32,6 +32,7 @@ public class PersonaAmbiente : MonoBehaviour
         p.sombra = Provisional.Crear(g.transform, "Sombra", Provisional.Circulo, new Color(0f, 0f, 0f, 0.28f), 0);
         p.sombra.transform.localScale = new Vector3(0.55f, 0.2f, 1f);
         p.dibujo = Provisional.Crear(g.transform, "Dibujo", ab[0], Color.white, 0);
+        if (Temporada.Activa && Random.value < 0.5f) GorroTemporada.Poner(g, p.dibujo);
         p.proximaDecision = Time.time + Random.Range(0f, 2f);
         p.reloj = Random.value;
         return p;

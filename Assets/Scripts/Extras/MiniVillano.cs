@@ -34,6 +34,7 @@ public class MiniVillano : MonoBehaviour
     private JugadorCenital jugador;
     private GestorJuego gestor;
     private SpriteRenderer dibujo, sombra, hielo;
+    private SpriteRenderer[] ojos;
     private Sprite[] caminarFrente, caminarLado, ataque;
 
     private Estado estado;
@@ -117,6 +118,8 @@ public class MiniVillano : MonoBehaviour
 
         dibujo = Provisional.Crear(transform, "Dibujo", caminarFrente != null ? caminarFrente[0] : Provisional.Cuadrado, Color.white, 0);
         if (caminarFrente == null) dibujo.color = tipo == TipoMini.Termita ? new Color(0.7f, 0.45f, 0.2f) : new Color(1f, 0.6f, 0.1f);
+
+        if (Temporada.Activa && tipo != TipoMini.Termita && caminarFrente != null) GorroTemporada.Poner(gameObject, dibujo, false, 0.12f, 0.95f);
 
         hielo = Provisional.Crear(transform, "Hielo", ArteExtra.Uno("Efectos/hielo_0"), Color.white, 0);
         hielo.transform.localPosition = new Vector3(0f, 0.3f, 0f);
@@ -467,10 +470,30 @@ public class MiniVillano : MonoBehaviour
 
         // Orientación: la termita (vista desde arriba) gira hacia donde va; los demás se voltean a izquierda/derecha.
         float escala = 1f;
-        if (estado == Estado.Apareciendo) escala = Mathf.Clamp01((Time.time - inicioAparicion) / 0.3f);
+        if (estado == Estado.Apareciendo)
+        {
+            // Aparece de un salto: crece de más y se asienta (rebote).
+            float ka = Mathf.Clamp01((Time.time - inicioAparicion) / 0.3f);
+            escala = ka < 0.7f ? Mathf.Lerp(0f, 1.18f, ka / 0.7f) : Mathf.Lerp(1.18f, 1f, (ka - 0.7f) / 0.3f);
+        }
+        // Estirar y aplastar: rebote al caminar, se estira al preparar el golpe y se aplasta al pegar.
+        float sx = 1f, sy = 1f, saltito = 0f, meneo = 0f;
+        if (!frio && estado == Estado.Caminando)
+        {
+            float paso = Mathf.Abs(Mathf.Sin(reloj * cps * 0.5f * Mathf.PI));
+            if (Tipo == TipoMini.Termita) meneo = Mathf.Sin(reloj * 22f) * 7f;          // la termita culebrea
+            else if (Tipo == TipoMini.Topadora) { sy = 1f + 0.03f * paso; saltito = paso * 0.025f; }   // traquetea
+            else { sy = 1f + 0.06f * paso; sx = 1f - 0.03f * paso; saltito = paso * 0.07f; }        // el aprendiz da saltitos
+        }
+        else if (!frio && atacando && Tipo != TipoMini.Termita)
+        {
+            bool pega = Time.time > finEstado - 0.15f;
+            if (pega) { sy = 0.84f; sx = 1.14f; }
+            else { float carga = Mathf.Sin(Time.time * 30f) * 0.02f; sy = 1.07f + carga; sx = 0.95f; }
+        }
         if (Tipo == TipoMini.Termita)
         {
-            float ang = Mathf.Atan2(direccion.y, direccion.x) * Mathf.Rad2Deg - 90f;
+            float ang = Mathf.Atan2(direccion.y, direccion.x) * Mathf.Rad2Deg - 90f + meneo;
             dibujo.transform.localRotation = Quaternion.Euler(0f, 0f, ang);
             dibujo.transform.localPosition = new Vector3(0f, 0.32f, 0f);
             dibujo.flipX = false;
@@ -478,20 +501,40 @@ public class MiniVillano : MonoBehaviour
         else
         {
             dibujo.transform.localRotation = Quaternion.identity;
-            dibujo.transform.localPosition = Vector3.zero;
+            dibujo.transform.localPosition = new Vector3(0f, saltito, 0f);
             dibujo.flipX = direccion.x < -0.1f;
         }
         float tamano = 1f;
         if (dibujo.sprite != null && dibujo.sprite != Provisional.Cuadrado && dibujo.sprite.bounds.size.y > 0.001f)
             tamano = alturaDibujo / Mathf.Max(dibujo.sprite.bounds.size.y, Tipo == TipoMini.Termita ? dibujo.sprite.bounds.size.x : 0f);
         else if (dibujo.sprite == Provisional.Cuadrado) tamano = 0.5f;
-        dibujo.transform.localScale = new Vector3(tamano * escala, tamano * escala, 1f);
+        dibujo.transform.localScale = new Vector3(tamano * escala * sx, tamano * escala * sy, 1f);
         if (estado == Estado.Brincando)
         {
             float kb = Mathf.Clamp01((Time.time - inicioBrinco) / Mathf.Max(0.05f, durBrinco));
             dibujo.transform.localPosition += new Vector3(0f, Mathf.Sin(kb * Mathf.PI) * alturaBrinco, 0f);
             dibujo.transform.localScale = new Vector3(tamano * 0.92f, tamano * 1.1f, 1f);
             sombra.transform.localScale = new Vector3((Tipo == TipoMini.Topadora ? 0.9f : 0.6f) * (1f - 0.4f * Mathf.Sin(kb * Mathf.PI)), 0.22f, 1f);
+        }
+
+        // Apagón: ojitos amarillos encima de la oscuridad.
+        float oscuro = IluminacionNivel.Apagon;
+        if (oscuro > 0.02f && ojos == null)
+        {
+            ojos = new SpriteRenderer[2];
+            for (int i = 0; i < 2; i++) ojos[i] = Provisional.Crear(transform, "OjoApagon", Provisional.Circulo, new Color(1f, 0.9f, 0.2f, 0f), OscuridadApagon.OrdenOjos);
+        }
+        if (ojos != null)
+        {
+            bool verOjos = oscuro > 0.02f && estado != Estado.Apareciendo;
+            for (int i = 0; i < 2; i++)
+            {
+                if (ojos[i].enabled != verOjos) ojos[i].enabled = verOjos;
+                if (!verOjos) continue;
+                ojos[i].transform.localPosition = new Vector3((i == 0 ? -0.06f : 0.06f) + direccion.x * 0.05f, alturaDibujo * 0.72f, 0f);
+                ojos[i].transform.localScale = new Vector3(0.06f, 0.045f, 1f);
+                ojos[i].color = new Color(1f, 0.9f, 0.2f, oscuro * (0.8f + 0.2f * Mathf.Sin(Time.time * 9f + i)));
+            }
         }
 
         int orden = Provisional.OrdenY(transform.position.y);

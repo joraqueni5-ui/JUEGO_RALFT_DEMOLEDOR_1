@@ -122,6 +122,9 @@ public class EstudianteNPC : MonoBehaviour
         {
             cuerpo = Provisional.Crear(transform, "Dibujo", cuadros[0], Color.white, 0);
             animador = new AnimadorSprites(cuerpo);
+            // Temporada: la mitad de la gente con gorro (siempre los mismos: depende de dónde empiezan).
+            Vector3 p0 = transform.position;
+            if (Temporada.Activa && (Mathf.FloorToInt(p0.x * 3f + p0.y * 7f) & 1) == 0) GorroTemporada.Poner(gameObject, cuerpo);
         }
         else
         {

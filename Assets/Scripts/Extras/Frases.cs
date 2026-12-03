@@ -77,6 +77,76 @@ public static class Frases
         "¡A romper!", "¡Sí, jefe!", "¡Je je je!", "¡Pupitre a la vista!", "¡Por el jefe!",
     };
 
+    // ------------------------------------------------------------ temporada (Navidad / Halloween)
+    // Con la temporada activa, 4 de cada 10 frases salen de estas listas.
+    private static readonly string[] NavidadInicio =
+    {
+        "¡Feliz Navidad! Mi regalo: un piso entero sin romper.", "Querido Papá Noel: este año solo quiero aprobar.",
+        "Ni en Navidad descansa ese señor...", "Este piso huele a panetón. Y a peligro.",
+    };
+    private static readonly string[] NavidadReparar =
+    {
+        "¡Arreglado y con moño!", "¡Jo jo jo! Como nuevo.", "Otro regalo para la U.", "Envuelto y listo para el arbolito.",
+    };
+    private static readonly string[] NavidadPoder =
+    {
+        "¡Un regalo! ¿Me porté bien?", "¡Papá Noel sí existe!", "Lo abro ahora, no aguanto hasta el 25.",
+    };
+    private static readonly string[] NavidadDemoledor =
+    {
+        "¡JO JO JO, A DEMOLER!", "¡Este año te traje... ESCOMBROS!", "¡Estás en mi lista de traviesos!",
+        "¡Navidad, Navidad, todo se va a derrumbar!",
+    };
+    private static readonly string[] NavidadMini =
+    {
+        "¡Somos los duendes del jefe!", "¡Jo jo jo, a romper!", "¡A envolver este pupitre... en escombros!",
+    };
+    private static readonly string[] NavidadLlega =
+    {
+        "¿Ese es Papá Noel? Ah no, es el demoledor con gorro.", "¡Viene con gorrito, pero no trae regalos!",
+    };
+    private static readonly string[] HalloweenInicio =
+    {
+        "Este piso está embrujado... por las deudas de la U.", "¿Dulce o truco? Yo elijo martillo.",
+        "Escucho ruidos raros. Ah, es el demoledor.", "Noche de brujas y yo reparando. Típico.",
+    };
+    private static readonly string[] HalloweenReparar =
+    {
+        "¡Exorcizado y reparado!", "¡Fuera, fantasmas de la mala construcción!", "Más dulce que un caramelo.",
+        "¡Ni las brujas lo arreglan tan rápido!",
+    };
+    private static readonly string[] HalloweenPoder =
+    {
+        "¡Dulce! Digo... ¡poder!", "¡Un hechizo de los buenos!", "¿Truco? No, ¡trato hecho!",
+    };
+    private static readonly string[] HalloweenDemoledor =
+    {
+        "¡BUUU! ¡A DEMOLER!", "¿Dulce o truco? ¡ESCOMBRO!", "¡Este edificio está maldito... por mí!",
+        "¡Mua ja ja, nadie me detiene!",
+    };
+    private static readonly string[] HalloweenMini =
+    {
+        "¡Buuu! ¡A romper!", "¡Dulce o truco, pupitre!", "¡Somos los fantasmitas del jefe!",
+    };
+    private static readonly string[] HalloweenLlega =
+    {
+        "Ese disfraz de demoledor le queda muy real...", "¡Cuernos y martillo! Mala combinación.",
+    };
+
+    /// <summary>La lista de temporada que corresponde a una lista normal (null si no hay o fuera de temporada).</summary>
+    private static string[] DeTemporada(string[] lista)
+    {
+        if (!Temporada.Activa) return null;
+        bool n = Temporada.EsNavidad;
+        if (lista == Inicio) return n ? NavidadInicio : HalloweenInicio;
+        if (lista == Reparar) return n ? NavidadReparar : HalloweenReparar;
+        if (lista == Poder) return n ? NavidadPoder : HalloweenPoder;
+        if (lista == Demoledor) return n ? NavidadDemoledor : HalloweenDemoledor;
+        if (lista == Mini) return n ? NavidadMini : HalloweenMini;
+        if (lista == LlegaDemoledor) return n ? NavidadLlega : HalloweenLlega;
+        return null;
+    }
+
     // ------------------------------------------------------------ bolsas sin repetición
     private static readonly Dictionary<string[], List<int>> bolsas = new Dictionary<string[], List<int>>();
 
@@ -87,6 +157,8 @@ public static class Frases
     public static string Una(string[] lista)
     {
         if (lista == null || lista.Length == 0) return "";
+        string[] deTemporada = DeTemporada(lista);
+        if (deTemporada != null && Random.value < 0.4f) lista = deTemporada;
         List<int> bolsa;
         if (!bolsas.TryGetValue(lista, out bolsa) || bolsa.Count == 0)
         {

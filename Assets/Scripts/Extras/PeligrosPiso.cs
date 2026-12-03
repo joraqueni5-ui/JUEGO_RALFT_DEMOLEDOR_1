@@ -55,6 +55,9 @@ public class PeligrosPiso : MonoBehaviour
         tipo = ModoSupervivencia.Activo || DemoledorUnifranz.Game.GameSession.Supervivencia ? Tipo.Supervivencia : TipoDe(numero);
         simula = Simula;
         inicio = Time.time;
+        // Apagón de verdad: oscuridad con un círculo de luz alrededor de tu personaje.
+        if ((tipo == Tipo.Apagon || tipo == Tipo.ApagonYCables || tipo == Tipo.Supervivencia) && GetComponent<OscuridadApagon>() == null)
+            gameObject.AddComponent<OscuridadApagon>();
 
         raiz = new GameObject("PeligrosPiso").transform;
         raiz.SetParent(mapa.transform, false);

@@ -60,6 +60,7 @@ public class IluminacionNivel : MonoBehaviour
             case 9: colorBase = new Color(0.72f, 0.78f, 1f); intensidadBase = 0.72f; break;      // supervivencia: de noche
             default: colorBase = new Color(0.98f, 0.97f, 0.95f); intensidadBase = 0.88f; break;
         }
+        colorBase = Temporada.TenirLuz(colorBase, ref intensidadBase);   // Navidad: más fría; Halloween: crepúsculo morado
         global.color = colorBase;
         global.intensity = intensidadBase;
 

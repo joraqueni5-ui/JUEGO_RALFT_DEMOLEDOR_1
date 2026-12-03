@@ -53,6 +53,21 @@ public class PruebaExtras : MonoBehaviour
         foreach (string s in sprites) if (ArteExtra.Uno(s) == null) { Log("FALTA sprite " + s); fallos++; }
         string[] sonidos = { SndExtra.RugidoDemoledor, SndExtra.EmpujonDemoledor, SndExtra.CapaAmenaza, SndExtra.AmbienteUniversidad, SndExtra.MiniLlamada };
         foreach (string s in sonidos) if (Resources.Load<AudioClip>(SndExtra.Carpeta + s) == null) { Log("FALTA sonido " + s); fallos++; }
+        // Temporadas (Navidad y Halloween): todo su arte, su música y sus sonidos.
+        string[] navidad = { "gorro", "gorro_villano", "arbol", "regalos", "muneco_nieve", "corona_pared", "calcetin", "guirnalda_0",
+                             "guirnalda_1", "particula_0", "particula_1", "particula_2", "lazo", "logo_encima" };
+        string[] halloween = { "gorro", "gorro_villano", "calabaza_0", "calabaza_1", "velas_0", "velas_1", "caldero", "lapida",
+                               "fantasma", "telarana", "guirnalda_0", "guirnalda_1", "murcielago_0", "murcielago_1", "murcielago_2",
+                               "particula_0", "particula_1", "particula_2", "lazo", "vineta", "logo_encima" };
+        foreach (string s in navidad) if (ArteExtra.Uno("Temporada/Navidad/" + s) == null) { Log("FALTA sprite Temporada/Navidad/" + s); fallos++; }
+        foreach (string s in halloween) if (ArteExtra.Uno("Temporada/Halloween/" + s) == null) { Log("FALTA sprite Temporada/Halloween/" + s); fallos++; }
+        foreach (string m in new[] { "temporada_navidad_menu", "temporada_navidad_piso", "temporada_halloween_menu", "temporada_halloween_piso" })
+            if (Resources.Load<AudioClip>("MusicaExtra/" + m) == null) { Log("FALTA música " + m); fallos++; }
+        foreach (string s in new[] { "temporada_navidad_campanas", "temporada_navidad_jojo", "temporada_halloween_risa",
+                                     "temporada_halloween_hechizo", "ambiente_navidad", "ambiente_halloween" })
+            if (Resources.Load<AudioClip>(SndExtra.Carpeta + s) == null) { Log("FALTA sonido " + s); fallos++; }
+        Log("Temporada en uso: " + Temporada.Nombre(Temporada.Actual) + " (opción: " + Temporada.TextoPreferencia(Temporada.Elegida) +
+            ", por fecha: " + Temporada.Nombre(Temporada.PorFechaDeHoy) + ")");
         Log("Arte y sonidos revisados.");
 
         if (piso == null || jugador == null || piso.Mapa == null)

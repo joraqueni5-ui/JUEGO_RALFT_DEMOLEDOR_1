@@ -93,7 +93,16 @@ namespace DemoledorUnifranz.UI.Menus
 
         // ------------------------------------------------------------ controles (celular)
         private GameObject ventanaControles;
-        private Button botonControles, botonListo;
+        private Button botonControles, botonListo, botonTemporada;
+
+        /// <summary>Pasa a la siguiente temporada (AUTOMÁTICA → NORMAL → NAVIDAD → HALLOWEEN) y la aplica al momento.</summary>
+        private void CambiarTemporada()
+        {
+            Temporada.Elegida = (Temporada.Preferencia)(((int)Temporada.Elegida + 1) % 4);
+            GestorAudio.RefrescarTemporada();
+            RefrescarControles();
+            ServiciosMenus.Instancia.Tic();
+        }
         private Slider sliderTamano, sliderSensibilidad;
         private Text valorTamano, valorSensibilidad, estadoVibrarGolpes, estadoFps;
         private Toggle toggleVibrarGolpes, toggleFps;
@@ -118,7 +127,7 @@ namespace DemoledorUnifranz.UI.Menus
             FabricaUIArcade.Estirar(velo);
             ventanaControles = velo.gameObject;
             Image cuadro = FabricaUIArcade.CrearImagen(velo, "Cuadro", kit.panel, Color.white);
-            FabricaUIArcade.Centrar(cuadro.rectTransform, Vector2.zero, new Vector2(1060f, 720f));
+            FabricaUIArcade.Centrar(cuadro.rectTransform, Vector2.zero, new Vector2(1060f, 840f));
             Text titulo = FabricaUIArcade.CrearTexto(cuadro.transform, "Titulo", "CONTROLES", 52, PaletaArcade.Amarillo, TextAnchor.MiddleCenter, 4f, 4f);
             FabricaUIArcade.Colocar(titulo.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(900f, 70f));
 
@@ -132,9 +141,16 @@ namespace DemoledorUnifranz.UI.Menus
             FabricaUIArcade.Centrar(etFps.rectTransform, new Vector2(-150f, -165f), new Vector2(600f, 56f));
             toggleFps = FabricaUIArcade.CrearToggle(cuadro.transform, "ToggleFps", kit, 56f, out estadoFps);
             FabricaUIArcade.Centrar((RectTransform)toggleFps.transform, new Vector2(330f, -165f), new Vector2(356f, 52f));
+            // Temporada: AUTOMÁTICA (por la fecha), NORMAL, NAVIDAD o HALLOWEEN. Cada toque pasa a la siguiente.
+            Text etTemporada = FabricaUIArcade.CrearTexto(cuadro.transform, "EtTemporada", "TEMPORADA", 32, PaletaArcade.Crema, TextAnchor.MiddleLeft, 3f, 0f);
+            FabricaUIArcade.Centrar(etTemporada.rectTransform, new Vector2(-150f, -222f), new Vector2(600f, 56f));
+            botonTemporada = FabricaUIArcade.CrearBoton(cuadro.transform, "BotonTemporada", Temporada.TextoPreferencia(Temporada.Elegida),
+                kit.botonAzul, new Vector2(356f, 64f), 22, null, kit, false);
+            FabricaUIArcade.Centrar((RectTransform)botonTemporada.transform, new Vector2(330f, -222f), new Vector2(356f, 64f));
+            botonTemporada.onClick.AddListener(CambiarTemporada);
             Text nota = FabricaUIArcade.CrearTexto(cuadro.transform, "Nota", "Botones y palanca: para el celular, se aplican al empezar el próximo piso.", 22,
                 new Color(0.8f, 0.84f, 0.95f), TextAnchor.MiddleCenter, 2f, 0f, true);
-            FabricaUIArcade.Centrar(nota.rectTransform, new Vector2(0f, -214f), new Vector2(950f, 30f));
+            FabricaUIArcade.Centrar(nota.rectTransform, new Vector2(0f, -278f), new Vector2(950f, 30f));
 
             botonListo = FabricaUIArcade.CrearBoton(cuadro.transform, "BotonListo", "LISTO", kit.botonAmarillo, new Vector2(360f, 90f), 36, null, kit);
             FabricaUIArcade.Colocar((RectTransform)botonListo.transform, new Vector2(0.5f, 0f), new Vector2(0f, 80f), new Vector2(360f, 90f));
@@ -144,7 +160,7 @@ namespace DemoledorUnifranz.UI.Menus
             sliderSensibilidad.onValueChanged.AddListener(v => { if (sincronizando) return; PreferenciasMenus.SensibilidadJoystick = v; RefrescarControles(); ServiciosMenus.Instancia.Tic(); });
             toggleVibrarGolpes.onValueChanged.AddListener(v => { if (sincronizando) return; PreferenciasMenus.VibracionJuego = v; RefrescarControles(); PreferenciasMenus.Vibrar(90); });
             toggleFps.onValueChanged.AddListener(v => { if (sincronizando) return; Rendimiento.MostrarFps = v; RefrescarControles(); ServiciosMenus.Instancia.Tic(); });
-            FabricaUIArcade.NavegacionVertical(sliderTamano, sliderSensibilidad, toggleVibrarGolpes, toggleFps, botonListo);
+            FabricaUIArcade.NavegacionVertical(sliderTamano, sliderSensibilidad, toggleVibrarGolpes, toggleFps, botonTemporada, botonListo);
             ventanaControles.SetActive(false);
         }
 
@@ -192,6 +208,11 @@ namespace DemoledorUnifranz.UI.Menus
             if (valorSensibilidad != null) valorSensibilidad.text = Mathf.RoundToInt(PreferenciasMenus.SensibilidadJoystick * 100f) + "%";
             PonerEstado(estadoVibrarGolpes, PreferenciasMenus.VibracionJuego);
             if (estadoFps != null) PonerEstado(estadoFps, Rendimiento.MostrarFps);
+            if (botonTemporada != null)
+            {
+                Text texto = botonTemporada.GetComponentInChildren<Text>();
+                if (texto != null) texto.text = Temporada.TextoPreferencia(Temporada.Elegida);
+            }
         }
 
         private void PedirConfirmacion()

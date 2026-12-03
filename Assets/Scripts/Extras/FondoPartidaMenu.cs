@@ -110,6 +110,7 @@ namespace DemoledorUnifranz.UI.Menus
 
             demoledor = CrearActor("Demoledor", demCaminar[0], new Vector2(16f, 10.6f), 2.1f, 1.7f);
             jugador = CrearActor("Estudiante", jugAbajo[0], new Vector2(10f, 10.2f), 1.3f, 3.2f);
+            ArmarTemporada();
 
             // Velo para que el menú se lea encima de la partida.
             Image velo = new GameObject("Velo", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
@@ -124,6 +125,120 @@ namespace DemoledorUnifranz.UI.Menus
             proximoMini = Time.unscaledTime + 8f;
             proximaFrase = Time.unscaledTime + 2f;
             ElegirObjetivoDemoledor();
+        }
+
+        // ------------------------------------------------------------ temporada (Navidad / Halloween)
+        private class Adorno
+        {
+            public RectTransform rt;
+            public Image img;
+            public Vector2 pos, tam;
+            public Sprite[] cuadros;
+            public bool pared, flota;
+        }
+
+        private readonly List<Adorno> adornos = new List<Adorno>();
+        private readonly List<KeyValuePair<Actor, Image>> gorros = new List<KeyValuePair<Actor, Image>>();
+
+        private void OnEnable() { Temporada.Cambio += ArmarTemporada; }
+        private void OnDisable() { Temporada.Cambio -= ArmarTemporada; }
+
+        /// <summary>
+        /// El aula del menú decorada: árbol, regalos, muñeco de nieve, corona, calcetines y luces en la pared (Navidad), o
+        /// calabazas, velas, caldero, lápida, fantasmita, telaraña y luces naranjas (Halloween). Los personajes con gorro.
+        /// </summary>
+        private void ArmarTemporada()
+        {
+            foreach (Adorno a in adornos) if (a.rt != null) Destroy(a.rt.gameObject);
+            adornos.Clear();
+            foreach (KeyValuePair<Actor, Image> g in gorros) if (g.Value != null) Destroy(g.Value.gameObject);
+            gorros.Clear();
+            if (capa == null || !Temporada.Activa) return;
+
+            Sprite[] luces = Temporada.Serie("guirnalda_", 2);
+            if (luces != null)
+                for (int x = 0; x < 20; x++) Adornar(null, luces, new Vector2(x, 0.05f), new Vector2(1f, 0.31f), true, false);
+            if (Temporada.EsNavidad)
+            {
+                Adornar("arbol", null, new Vector2(0.45f, 1.3f), new Vector2(1.6f, 2.5f), false, false);
+                Adornar("regalos", null, new Vector2(2.05f, 3.05f), new Vector2(1.15f, 0.83f), false, false);
+                Adornar("muneco_nieve", null, new Vector2(18.45f, 7.0f), new Vector2(0.9f, 1.35f), false, false);
+                Adornar("corona_pared", null, new Vector2(11.3f, 0.5f), new Vector2(0.8f, 0.8f), true, false);
+                Adornar("calcetin", null, new Vector2(4.4f, 0.95f), new Vector2(0.45f, 0.62f), true, false);
+                Adornar("calcetin", null, new Vector2(9.6f, 0.95f), new Vector2(0.45f, 0.62f), true, false);
+            }
+            else
+            {
+                Adornar(null, Temporada.Serie("calabaza_", 2), new Vector2(0.45f, 3.1f), new Vector2(0.85f, 0.72f), false, false);
+                Adornar(null, Temporada.Serie("velas_", 2), new Vector2(1.5f, 3.2f), new Vector2(0.62f, 0.62f), false, false);
+                Adornar(null, Temporada.Serie("calabaza_", 2), new Vector2(2.3f, 3.35f), new Vector2(0.6f, 0.5f), false, false);
+                Adornar("caldero", null, new Vector2(18.3f, 7.4f), new Vector2(0.9f, 0.78f), false, false);
+                Adornar("lapida", null, new Vector2(0.6f, 9.6f), new Vector2(0.7f, 0.76f), false, false);
+                Adornar("fantasma", null, new Vector2(12.6f, 4.4f), new Vector2(0.7f, 0.85f), false, true);
+                Adornar("telarana", null, new Vector2(0f, 2f), new Vector2(1.4f, 1.4f), true, false);
+            }
+
+            List<Actor> conGorro = new List<Actor> { jugador, demoledor };
+            foreach (Transeunte t in gente) if (t.actor != null) conGorro.Add(t.actor);
+            foreach (Actor a in conGorro)
+            {
+                if (a == null) continue;
+                Sprite s = Temporada.Arte(a == demoledor ? "gorro_villano" : "gorro");
+                if (s == null) continue;
+                Image img = new GameObject("GorroTemporada", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+                img.rectTransform.SetParent(a.rt, false);
+                img.rectTransform.anchorMin = img.rectTransform.anchorMax = new Vector2(0.5f, 1f);
+                img.rectTransform.pivot = new Vector2(0.5f, 0.3f);
+                img.sprite = s;
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+                gorros.Add(new KeyValuePair<Actor, Image>(a, img));
+            }
+        }
+
+        private void Adornar(string sprite, Sprite[] cuadros, Vector2 pos, Vector2 tam, bool pared, bool flota)
+        {
+            Sprite s = cuadros != null && cuadros.Length > 0 ? cuadros[0] : (sprite != null ? Temporada.Arte(sprite) : null);
+            if (s == null) return;
+            Adorno a = new Adorno { pos = pos, tam = tam, cuadros = cuadros, pared = pared, flota = flota };
+            a.img = new GameObject("Adorno", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            a.rt = a.img.rectTransform;
+            a.rt.SetParent(capa, false);
+            a.rt.anchorMin = a.rt.anchorMax = new Vector2(0f, 1f);
+            a.rt.pivot = new Vector2(0f, 1f);
+            a.img.sprite = s;
+            a.img.raycastTarget = false;
+            adornos.Add(a);
+        }
+
+        private void ColocarTemporada(float p, List<KeyValuePair<float, RectTransform>> orden)
+        {
+            float t = Time.unscaledTime;
+            for (int i = 0; i < adornos.Count; i++)
+            {
+                Adorno a = adornos[i];
+                if (a.rt == null) continue;
+                float y = a.pos.y + (a.flota ? 0.12f * Mathf.Sin(t * 2f) : 0f);
+                a.rt.anchoredPosition = new Vector2(a.pos.x * p, -y * p);
+                a.rt.sizeDelta = new Vector2(a.tam.x * p, a.tam.y * p);
+                if (a.cuadros != null && a.cuadros.Length > 1)
+                    a.img.sprite = a.cuadros[a.pared ? ((int)(t * 1.6f) + i) % 2 : ((Mathf.FloorToInt(t * 5f + i * 1.7f) % 3 == 0) ? 1 : 0)];
+                orden.Add(new KeyValuePair<float, RectTransform>(a.pared ? -100f : a.pos.y + a.tam.y, a.rt));
+            }
+            for (int i = 0; i < gorros.Count; i++)
+            {
+                Actor a = gorros[i].Key;
+                Image img = gorros[i].Value;
+                if (a == null || img == null) continue;
+                bool villano = a == demoledor;
+                // En los cuadros de golpe del demoledor los brazos van arriba: sin gorro.
+                bool ver = !(villano && golpeandoDem);
+                if (img.enabled != ver) img.enabled = ver;
+                float alto = a.alto * p;
+                float ancho = alto * (villano ? 0.36f : 0.42f);
+                img.rectTransform.sizeDelta = new Vector2(ancho, ancho);
+                img.rectTransform.anchoredPosition = new Vector2(0f, -alto * (villano ? 0.08f : 0.1f));
+            }
         }
 
         // ------------------------------------------------------------ creación
@@ -432,6 +547,10 @@ namespace DemoledorUnifranz.UI.Menus
             Destroy(img.gameObject, 0.4f);
         }
 
+        private readonly List<KeyValuePair<float, RectTransform>> ordenDibujo = new List<KeyValuePair<float, RectTransform>>();
+        private readonly List<Actor> actoresDibujo = new List<Actor>();
+        private static readonly System.Comparison<KeyValuePair<float, RectTransform>> PorAltura = (x, y) => x.Key.CompareTo(y.Key);
+
         private void Colocar()
         {
             float p = P;
@@ -440,7 +559,8 @@ namespace DemoledorUnifranz.UI.Menus
             capa.anchoredPosition = sacudida;
 
             // Orden de dibujo: lo que está más abajo en pantalla va encima.
-            List<KeyValuePair<float, RectTransform>> orden = new List<KeyValuePair<float, RectTransform>>();
+            List<KeyValuePair<float, RectTransform>> orden = ordenDibujo;
+            orden.Clear();
             foreach (Objeto o in objetos)
             {
                 o.rt.anchoredPosition = new Vector2(o.pos.x * p, -o.pos.y * p);
@@ -450,7 +570,9 @@ namespace DemoledorUnifranz.UI.Menus
                 o.img.color = o.estado >= 2 ? new Color(0.7f, 0.66f, 0.62f) : Color.white;
                 orden.Add(new KeyValuePair<float, RectTransform>(o.pos.y + o.tam.y, o.rt));
             }
-            List<Actor> actores = new List<Actor> { demoledor, jugador, mini };
+            List<Actor> actores = actoresDibujo;
+            actores.Clear();
+            actores.Add(demoledor); actores.Add(jugador); actores.Add(mini);
             foreach (Transeunte t in gente) actores.Add(t.actor);
             foreach (Actor a in actores)
             {
@@ -462,7 +584,8 @@ namespace DemoledorUnifranz.UI.Menus
                 a.rt.localScale = new Vector3(a.izquierda ? -1f : 1f, 1f, 1f);
                 orden.Add(new KeyValuePair<float, RectTransform>(a.pos.y, a.rt));
             }
-            orden.Sort((x, y) => x.Key.CompareTo(y.Key));
+            ColocarTemporada(p, orden);
+            orden.Sort(PorAltura);
             for (int i = 0; i < orden.Count; i++) orden[i].Value.SetSiblingIndex(i);
 
             // El velo y el globo siempre arriba de todo.

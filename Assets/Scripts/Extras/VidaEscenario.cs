@@ -707,7 +707,7 @@ public class VidaEscenario : MonoBehaviour
     /// <summary>¿En ese punto hay pared (el collider del mapa) y no un objeto?</summary>
     private static bool EsPared(Vector2 p)
     {
-        foreach (Collider2D c in Physics2D.OverlapPointAll(p))
+        foreach (Collider2D c in ConsultasFisica.Punto(p))
         {
             if (c == null || c.isTrigger) continue;
             if (c.GetComponentInParent<ObjetoReparable>() != null || c.GetComponentInParent<JugadorCenital>() != null ||

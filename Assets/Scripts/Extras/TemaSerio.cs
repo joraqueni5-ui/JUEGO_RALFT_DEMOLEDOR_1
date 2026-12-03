@@ -95,6 +95,7 @@ namespace DemoledorUnifranz.UI.Menus
             cartel.type = Image.Type.Simple;
             cartel.preserveAspect = true;
             cartel.color = Color.white;
+            LogoTemporada.Poner(cartel);   // nieve o baba en las letras, gorro y "¡EDICIÓN NAVIDEÑA!" según la fecha
             foreach (Transform hijo in cartel.transform)
             {
                 if (hijo.GetComponent<Text>() != null || hijo.name.StartsWith("Franja")) hijo.gameObject.SetActive(false);

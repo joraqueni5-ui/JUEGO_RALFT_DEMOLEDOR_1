@@ -170,10 +170,15 @@ public class ModoSupervivencia : MonoBehaviour
         FabricaUIArcade.Colocar(textoRecord.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -212f), new Vector2(1100f, 32f));
     }
 
+    private float proximoTexto;
+
     private void Update()
     {
         if (textoHud == null) return;
         bool termino = gestor != null && gestor.PartidaTerminada;
+        if (!termino && Time.time >= proximoGuardado) { proximoGuardado = Time.time + 2f; GuardarRecords(); }
+        if (Time.unscaledTime < proximoTexto) return;   // el marcador se escribe 4 veces por segundo (menos basura de memoria)
+        proximoTexto = Time.unscaledTime + 0.25f;
         float t = Time.time - inicio;
         string tiempo = Progreso.FormatoTiempo(t);
         if (RedJuego.EsInvitadoEnPartida) textoHud.text = "SUPERVIVENCIA  ·  " + tiempo;
@@ -181,7 +186,6 @@ public class ModoSupervivencia : MonoBehaviour
             textoHud.text = "¡RESPIRO! REPARA LO QUE PUEDAS  ·  SIGUIENTE OLEADA EN " + Mathf.CeilToInt(Mathf.Max(0f, finDescanso - Time.time));
         else textoHud.text = "SUPERVIVENCIA  ·  OLEADA " + oleada + "  ·  " + tiempo + "  ·  " + Dificultad.NombreActual;
         textoRecord.text = "RÉCORD: OLEADA " + Mathf.Max(MejorOleada, 0) + "  ·  " + Progreso.FormatoTiempo(MejorTiempo);
-        if (!termino && Time.time >= proximoGuardado) { proximoGuardado = Time.time + 2f; GuardarRecords(); }
     }
 
     private void GuardarRecords()
