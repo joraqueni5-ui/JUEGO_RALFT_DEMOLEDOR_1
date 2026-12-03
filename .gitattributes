@@ -169,3 +169,65 @@ Packages/packages-lock.json linguist-generated
 
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
+
+# Arte y sonidos nuevos (temporada, furia, paredes): se guardan directo en git y no en LFS,
+# para no gastar la cuota de LFS del repositorio. Son archivos livianos.
+Assets/Resources/Extras/Temporada/** -filter -diff -merge -text
+Assets/Arte/PisoCenital/pared_colision.png -filter -diff -merge -text
+Assets/Arte/PisoCenital/Generado/paredes_piso5.png -filter -diff -merge -text
+Assets/Arte/PisoCenital/Generado/paredes_piso4.png -filter -diff -merge -text
+Assets/Arte/PisoCenital/Generado/paredes_piso0.png -filter -diff -merge -text
+Assets/Arte/PisoCenital/Generado/paredes_piso3.png -filter -diff -merge -text
+Assets/Resources/SonidosExtra/temporada_halloween_risa.wav -filter -diff -merge -text
+Assets/Resources/SonidosExtra/temporada_navidad_campanas.wav -filter -diff -merge -text
+Assets/Resources/SonidosExtra/temporada_navidad_jojo.wav -filter -diff -merge -text
+Assets/Resources/SonidosExtra/temporada_halloween_hechizo.wav -filter -diff -merge -text
+Assets/Resources/SonidosExtra/ambiente_halloween.wav -filter -diff -merge -text
+Assets/Resources/SonidosExtra/ambiente_navidad.wav -filter -diff -merge -text
+Assets/Resources/MusicaExtra/temporada_navidad_menu.ogg -filter -diff -merge -text
+Assets/Resources/MusicaExtra/temporada_navidad_piso.ogg -filter -diff -merge -text
+Assets/Resources/MusicaExtra/temporada_halloween_piso.ogg -filter -diff -merge -text
+Assets/Resources/MusicaExtra/temporada_halloween_menu.ogg -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_comunicacion_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/anillo_furia.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_odontologia_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_arquitectura_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_gastronomia_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_arquitectura_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_administracion_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_gastronomia_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_administracion_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_arquitectura_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_odontologia_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_administracion_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_sistemas_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_odontologia_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_medicina_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_gastronomia_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_sistemas_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_sistemas_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_derecho_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_derecho_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_comunicacion_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_administracion_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_odontologia_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_medicina_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_medicina_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_medicina_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_derecho_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_comunicacion_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_odontologia_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_arquitectura_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_sistemas_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_arquitectura_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_derecho_4.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_administracion_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_comunicacion_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_sistemas_0.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_medicina_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_derecho_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_gastronomia_1.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_gastronomia_2.png -filter -diff -merge -text
+Assets/Resources/Extras/Ira/carrera_comunicacion_3.png -filter -diff -merge -text
+Assets/Resources/Extras/Detalles/silla_ruedas.png -filter -diff -merge -text
+Assets/Resources/Extras/Detalles/pelota.png -filter -diff -merge -text
