@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -104,10 +105,12 @@ public class TerremotoFachada : MonoBehaviour
         if (demoledor != null) demoledor.TerminarGolpes();
 
         // 2) La vereda se derrumba; si el muñeco estaba parado en ella, cae al vacío.
-        bool enLaVereda = muneco != null && vereda != null && vereda.Firme &&
-                          muneco.transform.position.y <= vereda.SuperficieY + 0.6f && muneco.EnSuelo;
+        List<Muneco> enLaVereda = new List<Muneco>();
+        foreach (Muneco mk in Muneco.Todos)
+            if (mk != null && mk.isActiveAndEnabled && vereda != null && vereda.Firme &&
+                mk.transform.position.y <= vereda.SuperficieY + 0.6f && mk.EnSuelo) enLaVereda.Add(mk);
         if (vereda != null) vereda.Derrumbar();
-        if (enLaVereda) muneco.CaerAlVacioForzado();
+        foreach (Muneco mk in enLaVereda) mk.CaerAlVacioForzado();
         QuitarTexto();
 
         // 3) El demoledor sigue atacando normalmente.

@@ -36,6 +36,15 @@ public class FuriaFachada : MonoBehaviour
     private SpriteRenderer aura;
     private Sprite[] auraCuadros;
     private readonly List<SpriteRenderer> simbolos = new List<SpriteRenderer>();
+    // Como en los pisos: los objetos de la carrera girando alrededor, el anillo de energía, la estela y las chispas.
+    private Sprite[] objetosCarrera, rayos, figuras;
+    private readonly List<SpriteRenderer> objetosOrbita = new List<SpriteRenderer>();
+    private SpriteRenderer anillo, rayo;
+    private Vector2 ultimaPosEstela;
+    private float proximaEstela;
+    private AvisoFuria avisoGrande;
+    private bool avisadoLista;
+    private Image iconoCarrera;
 
     // Interfaz.
     private RectTransform barra;
@@ -44,12 +53,16 @@ public class FuriaFachada : MonoBehaviour
     private float finTitulo;
 
     private void Awake() { Instancia = this; }
-    private void OnDestroy() { if (Instancia == this) Instancia = null; }
+    private void OnDestroy()
+    {
+        if (Instancia == this) Instancia = null;
+        if (activa) GestorAudio.Bucle("ira", SndExtra.IraBucle, false);
+    }
 
     private void Start()
     {
         if (RedJuego.EsInvitadoEnPartida) { Destroy(this); return; }   // el invitado no maneja el muñeco de la fachada
-        muneco = FindAnyObjectByType<Muneco>();
+        muneco = Muneco.Local != null ? Muneco.Local : FindAnyObjectByType<Muneco>();
         gestor = FindAnyObjectByType<GestorJuego>();
         ficha = Personajes.Actual;
         color = ColorDe(ficha != null ? ficha.id : "");
@@ -70,6 +83,24 @@ public class FuriaFachada : MonoBehaviour
                 s.enabled = false;
                 simbolos.Add(s);
             }
+            figuras = lista.ToArray();
+            objetosCarrera = ArteExtra.Serie("Ira/carrera_" + id + "_", 5);
+            if (objetosCarrera != null)
+                for (int i = 0; i < objetosCarrera.Length; i++)
+                {
+                    SpriteRenderer o = Provisional.Crear(muneco.transform, "ObjetoCarrera" + i, objetosCarrera[i], Color.white, 41);
+                    o.enabled = false;
+                    objetosOrbita.Add(o);
+                }
+            Sprite spAnillo = ArteExtra.Uno("Ira/anillo_furia");
+            if (spAnillo != null)
+            {
+                anillo = Provisional.Crear(muneco.transform, "AnilloFuria", spAnillo, color, 4);
+                anillo.enabled = false;
+            }
+            rayos = ArteExtra.Serie("Ira/rayo_", 3);
+            rayo = Provisional.Crear(muneco.transform, "RayoFuria", rayos != null ? rayos[0] : null, Color.white, 42);
+            rayo.enabled = false;
         }
         CrearInterfaz();
     }
@@ -103,6 +134,7 @@ public class FuriaFachada : MonoBehaviour
         if (muneco == null) return;
         if (!Pausado && !activa && carga >= 100f)
         {
+            if (!avisadoLista) { avisadoLista = true; GestorAudio.Reproducir(SndExtra.IraLista); }
             bool tactil = ControlesTactiles.FuriaPulsada();
             Keyboard k = Keyboard.current;
             bool teclas = k != null && k.kKey.isPressed && k.lKey.isPressed;
@@ -122,6 +154,7 @@ public class FuriaFachada : MonoBehaviour
     {
         if (activa || carga < 100f || muneco == null || Pausado) return;
         activa = true;
+        avisadoLista = false;
         finFuria = Time.time + duracion;
         muneco.velocidad = velBase * 1.35f;
         muneco.velocidadTrepar = trepaBase * 1.45f;
@@ -144,6 +177,18 @@ public class FuriaFachada : MonoBehaviour
         if (onda != null) onda.color = color;
         DemoledorAutomatico dem = FindAnyObjectByType<DemoledorAutomatico>();
         if (dem != null) Burbuja.Decir(dem.transform, Random.value < 0.5f ? "¡¿QUÉ ES ESO?!" : "¡NO, ESA FURIA NO!", Burbuja.Voz.Villano, 1.6f);
+
+        // Los objetos de la carrera salen disparados en todas direcciones (igual que en los pisos).
+        if (objetosCarrera != null && objetosCarrera.Length > 0)
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI * 2f / 12f + Random.Range(-0.2f, 0.2f);
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                ParticulaSimple.Crear(new[] { objetosCarrera[i % objetosCarrera.Length] }, muneco.CentroCuerpo + dir * 0.2f,
+                    dir * Random.Range(3f, 4.5f), 0.75f, 41, Color.white, 0.6f, 0.3f);
+            }
+        GestorAudio.Reproducir(SndExtra.IraActivar);
+        GestorAudio.Bucle("ira", SndExtra.IraBucle, true);
     }
 
     private void Terminar()
@@ -153,6 +198,10 @@ public class FuriaFachada : MonoBehaviour
         if (muneco != null) { muneco.velocidad = velBase; muneco.velocidadTrepar = trepaBase; }
         if (aura != null) aura.enabled = false;
         foreach (SpriteRenderer s in simbolos) if (s != null) s.enabled = false;
+        foreach (SpriteRenderer o in objetosOrbita) if (o != null) o.enabled = false;
+        if (anillo != null) anillo.enabled = false;
+        if (rayo != null) rayo.enabled = false;
+        GestorAudio.Bucle("ira", SndExtra.IraBucle, false);
     }
 
     private void AnimarAura()
@@ -180,6 +229,55 @@ public class FuriaFachada : MonoBehaviour
             float tam = s.sprite != null ? Mathf.Max(0.01f, s.sprite.bounds.size.y) : 1f;
             s.transform.localScale = Vector3.one * (0.28f / tam);
             s.sortingOrder = Mathf.Sin(ang) > 0f ? 3 : 40;   // pasan por detrás y por delante
+        }
+
+        bool parpadeo = finFuria - Time.time < 2f && Mathf.FloorToInt(t * 10f) % 2 == 0;
+        // Los objetos de la carrera: órbita grande alrededor (pasan por delante y por detrás), a todo color.
+        for (int i = 0; i < objetosOrbita.Count; i++)
+        {
+            SpriteRenderer o = objetosOrbita[i];
+            if (o == null) continue;
+            o.enabled = true;
+            float ang = -t * 1.8f + i * Mathf.PI * 2f / objetosOrbita.Count;
+            o.transform.localPosition = new Vector3(Mathf.Cos(ang) * 0.95f, 0.55f + Mathf.Sin(ang) * 0.42f + Mathf.Sin(t * 4f + i * 1.3f) * 0.05f, 0f);
+            o.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 3f + i) * 14f);
+            float tam = o.sprite != null ? Mathf.Max(0.01f, o.sprite.bounds.size.y) : 1f;
+            float eo = (0.34f / tam) * (1f + 0.1f * Mathf.Sin(t * 6f + i));
+            o.transform.localScale = new Vector3(eo, eo, 1f);
+            o.sortingOrder = Mathf.Sin(ang) > 0f ? 3 : 41;
+            o.color = new Color(1f, 1f, 1f, parpadeo ? 0.4f : 1f);
+        }
+        // Anillo de energía a los pies.
+        if (anillo != null && anillo.sprite != null)
+        {
+            anillo.enabled = true;
+            float ea = (1.1f / Mathf.Max(0.01f, anillo.sprite.bounds.size.x)) * (1f + 0.08f * Mathf.Sin(t * 7f));
+            anillo.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            anillo.transform.localScale = new Vector3(ea, ea * 0.38f, 1f);
+            anillo.flipX = (int)(t * 8f) % 2 == 0;
+            anillo.color = new Color(color.r, color.g, color.b, parpadeo ? 0.3f : 0.75f);
+        }
+        // Al moverse va dejando objetos de su carrera.
+        Vector2 aqui = muneco.transform.position;
+        if (objetosCarrera != null && objetosCarrera.Length > 0 && Time.time >= proximaEstela && (aqui - ultimaPosEstela).sqrMagnitude > 0.02f)
+        {
+            proximaEstela = Time.time + 0.16f;
+            ParticulaSimple.Crear(new[] { objetosCarrera[Random.Range(0, objetosCarrera.Length)] },
+                aqui + new Vector2(Random.Range(-0.25f, 0.25f), Random.Range(0.2f, 0.8f)),
+                new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.5f, 1f)), 0.7f, 4, Color.white, 0.45f, 0.2f, 1.2f);
+        }
+        ultimaPosEstela = aqui;
+        // Chispas eléctricas de vez en cuando.
+        if (rayo != null)
+        {
+            rayo.enabled = rayos != null && rayos.Length > 0 && Random.value < 0.25f;
+            if (rayo.enabled)
+            {
+                rayo.sprite = rayos[Random.Range(0, rayos.Length)];
+                rayo.transform.localPosition = new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(0.2f, 1.1f), 0f);
+                rayo.transform.localScale = Vector3.one * (0.45f / Mathf.Max(0.01f, rayo.sprite.bounds.size.y));
+                rayo.color = Color.Lerp(Color.white, color, 0.4f);
+            }
         }
     }
 
@@ -222,13 +320,30 @@ public class FuriaFachada : MonoBehaviour
         etiqueta = Texto("Etiqueta", barra, fuente, 20, Color.white);
         etiqueta.rectTransform.anchorMin = etiqueta.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         etiqueta.rectTransform.anchoredPosition = new Vector2(0f, 16f);
-        etiqueta.text = "FURIA DE " + (ficha != null ? ficha.carrera.ToUpperInvariant() : "LA U") + (Application.isMobilePlatform ? "" : "   (K + L)");
+        etiqueta.text = "FURIA DE " + (ficha != null ? ficha.carrera.ToUpperInvariant() : "LA U") + (ControlesTactiles.DebeMostrarse ? "" : "   (K + L)");
+
+        // Símbolo de la carrera a la izquierda de la barra (late cuando está llena), como en los pisos.
+        if (figuras != null && figuras.Length > 0)
+        {
+            Image fondoIcono = Nueva("FondoSimbolo", barra, ArteExtra.Uno("Controles/boton"), Color.white);
+            fondoIcono.rectTransform.anchorMin = fondoIcono.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            fondoIcono.rectTransform.anchoredPosition = new Vector2(-38f, 4f);
+            fondoIcono.rectTransform.sizeDelta = new Vector2(74f, 74f);
+            fondoIcono.preserveAspect = true;
+            iconoCarrera = Nueva("Simbolo", fondoIcono.rectTransform, figuras[0], color);
+            iconoCarrera.rectTransform.sizeDelta = new Vector2(40f, 40f);
+            iconoCarrera.rectTransform.anchoredPosition = new Vector2(0f, 3f);
+            iconoCarrera.preserveAspect = true;
+        }
 
         aviso = Texto("Aviso", barra, fuente, 34, Color.white);
         aviso.rectTransform.anchorMin = aviso.rectTransform.anchorMax = new Vector2(0.5f, 1f);
         aviso.rectTransform.anchoredPosition = new Vector2(0f, 58f);
         aviso.text = "¡FURIA LISTA!";
         aviso.enabled = false;
+
+        // El aviso grande "¡DESATA TU FURIA!" con [K] + [L] (o el rayo en el celular), el mismo de los pisos.
+        avisoGrande = AvisoFuria.Crear(canvas.transform, fuente, color, Activar);
 
         destello = Nueva("Destello", canvas.transform, null, new Color(1f, 1f, 1f, 0f));
         destello.rectTransform.anchorMin = Vector2.zero;
@@ -282,6 +397,14 @@ public class FuriaFachada : MonoBehaviour
         relleno.color = lista ? Color.Lerp(color, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f)) : color;
         if (aviso.enabled != lista) aviso.enabled = lista;
         if (lista) aviso.rectTransform.localScale = Vector3.one * (1f + 0.08f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f)));
+        if (avisoGrande != null) avisoGrande.Mostrar(lista && !ocultar && !Pausado && !IntroFinalJefe.EnCurso);
+        if (iconoCarrera != null)
+        {
+            float pulso = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+            float e = lista ? 1f + 0.25f * pulso : activa ? 1.1f + 0.05f * Mathf.Sin(Time.unscaledTime * 12f) : 1f;
+            iconoCarrera.rectTransform.localScale = new Vector3(e, e, 1f);
+            iconoCarrera.rectTransform.localRotation = Quaternion.Euler(0f, 0f, activa ? Time.unscaledTime * 180f : 0f);
+        }
         if (titulo.enabled)
         {
             float q = finTitulo - Time.unscaledTime;

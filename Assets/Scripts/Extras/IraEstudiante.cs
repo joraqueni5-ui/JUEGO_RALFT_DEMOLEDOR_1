@@ -61,6 +61,14 @@ public class IraEstudiante : MonoBehaviour
     private readonly List<SpriteRenderer> simbolos = new List<SpriteRenderer>();
     private Sprite[] auraCuadros, figuras, rayos;
     private SpriteRenderer rayo;
+
+    // Los objetos de la carrera (a todo color): giran alrededor, quedan como estela al caminar y salen disparados con
+    // cada onda. Más el anillo de energía bajo los pies.
+    private Sprite[] objetosCarrera;
+    private readonly List<SpriteRenderer> objetosOrbita = new List<SpriteRenderer>();
+    private SpriteRenderer anillo;
+    private Vector2 ultimaPosEstela;
+    private float proximaEstela;
     private Color color;
     private string nombreFuria;
     private float carga, finIra, proximaOnda;
@@ -174,6 +182,7 @@ public class IraEstudiante : MonoBehaviour
         for (int i = 0; i < 6; i++) { Sprite s = ArteExtra.Uno("Ira/simbolo_" + f.id + "_" + i); if (s != null) lista.Add(s); }
         if (lista.Count == 0) for (int i = 0; i < 3; i++) { Sprite s = ArteExtra.Uno("Ira/simbolo_sistemas_" + i); if (s != null) lista.Add(s); }
         figuras = lista.ToArray();
+        objetosCarrera = ArteExtra.Serie("Ira/carrera_" + f.id + "_", 5);
 
         if (espejo) { CrearInterfaz(); return; }   // el invitado solo ve su barra: el aura la dibuja el anfitrión
 
@@ -187,6 +196,19 @@ public class IraEstudiante : MonoBehaviour
         }
         rayo = Provisional.Crear(transform, "Rayo", rayos != null ? rayos[0] : null, Color.white, 0);
         rayo.enabled = false;
+        if (objetosCarrera != null)
+            for (int i = 0; i < objetosCarrera.Length; i++)
+            {
+                SpriteRenderer o = Provisional.Crear(transform, "ObjetoCarrera" + i, objetosCarrera[i], Color.white, 0);
+                o.enabled = false;
+                objetosOrbita.Add(o);
+            }
+        Sprite spAnillo = ArteExtra.Uno("Ira/anillo_furia");
+        if (spAnillo != null)
+        {
+            anillo = Provisional.Crear(transform, "AnilloFuria", spAnillo, color, 0);
+            anillo.enabled = false;
+        }
         if (EsLocal) CrearInterfaz();   // el jugador remoto no tiene barra en esta pantalla
     }
 
@@ -249,14 +271,17 @@ public class IraEstudiante : MonoBehaviour
         transformando = true;
         avisado = false;
         Progreso.Sumar("furias");
-        JugadorCenital.EntradaBloqueada = true;
+        // En multijugador la cámara lenta y el bloqueo de controles afectan a LOS DOS (el tiempo y el bloqueo son de todo el
+        // juego): el compañero quedaba trabado 1,5 s cada vez que el otro activaba la furia.
+        bool soloUno = !RedJuego.EnPartida;
+        if (soloUno) JugadorCenital.EntradaBloqueada = true;
         GestorAudio.Reproducir(SndExtra.IraActivar);
         CamaraPisoCenital.Temblar(0.15f, 1.2f);
         if (titulo != null) { titulo.text = nombreFuria; titulo.color = color; }
 
         float inicio = Time.unscaledTime;
         const float dur = 1.5f;
-        if (Time.timeScale > 0f) Time.timeScale = 0.25f;   // cámara lenta mientras se transforma
+        if (soloUno && Time.timeScale > 0f) Time.timeScale = 0.25f;   // cámara lenta mientras se transforma
         while (Time.unscaledTime - inicio < dur)
         {
             float k = (Time.unscaledTime - inicio) / dur;
@@ -276,9 +301,9 @@ public class IraEstudiante : MonoBehaviour
         }
         if (destello != null) destello.color = new Color(1f, 1f, 1f, 0f);
         if (titulo != null) titulo.enabled = false;
-        if (gestor == null || !gestor.EstaEnPausa) Time.timeScale = 1f;
+        if (soloUno && (gestor == null || !gestor.EstaEnPausa)) Time.timeScale = 1f;
         if (EsLocal) CamaraPisoCenital.SoltarEnfoque();
-        JugadorCenital.EntradaBloqueada = false;
+        if (soloUno) JugadorCenital.EntradaBloqueada = false;
 
         transformando = false;
         activa = true;
@@ -296,6 +321,8 @@ public class IraEstudiante : MonoBehaviour
         if (dibujoJugador != null) dibujoJugador.color = Color.white;
         aura.enabled = false;
         foreach (SpriteRenderer s in simbolos) s.enabled = false;
+        foreach (SpriteRenderer o in objetosOrbita) o.enabled = false;
+        if (anillo != null) anillo.enabled = false;
         rayo.enabled = false;
     }
 
@@ -306,6 +333,19 @@ public class IraEstudiante : MonoBehaviour
         CamaraPisoCenital.Temblar(grande ? 0.14f : 0.05f, grande ? 0.35f : 0.12f);
         SpriteRenderer o = EfectoSprite.Reproducir(ArteExtra.Serie("Efectos/onda_empujon_", 4), centro, 460, grande ? 3f : 1.8f, 14f);
         if (o != null) o.color = color;
+        // Los objetos de la carrera salen disparados en todas direcciones.
+        if (objetosCarrera != null)
+        {
+            int n = grande ? 12 : 6;
+            for (int i = 0; i < n; i++)
+            {
+                float a = i * Mathf.PI * 2f / n + Random.Range(-0.2f, 0.2f);
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                ParticulaSimple.Crear(new[] { objetosCarrera[i % objetosCarrera.Length] }, centro + dir * 0.3f + Vector2.up * 0.5f,
+                    dir * Random.Range(grande ? 4f : 2.6f, grande ? 5.5f : 3.6f), grande ? 0.75f : 0.55f, 470, Color.white, 1.1f, 0.5f);
+            }
+        }
+        ObjetoEmpujable.Impulso(centro, radio + 1f, grande ? 6f : 3.5f);
         GestorMiniVillanos.VencerEnRadio(centro, radio);
         foreach (DemoledorCenital dem in DemoledorCenital.Todos)
             if (dem != null && Vector2.Distance(dem.transform.position, centro) <= radio + 0.6f) dem.Aturdir(grande ? 2.5f : 1.2f);
@@ -339,13 +379,49 @@ public class IraEstudiante : MonoBehaviour
             s.enabled = true;
             float ang = Time.time * 2.2f + i * Mathf.PI * 2f / simbolos.Count;
             float y = 0.75f + Mathf.Sin(ang) * 0.35f + Mathf.Sin(Time.time * 3f + i) * 0.08f;
-            s.transform.localPosition = new Vector3(Mathf.Cos(ang) * 0.85f, y, 0f);
-            float e = 0.55f + 0.1f * Mathf.Sin(Time.time * 5f + i);
+            s.transform.localPosition = new Vector3(Mathf.Cos(ang) * (objetosOrbita.Count > 0 ? 0.6f : 0.85f), y, 0f);
+            float e = (objetosOrbita.Count > 0 ? 0.38f : 0.55f) + 0.1f * Mathf.Sin(Time.time * 5f + i);
             s.transform.localScale = new Vector3(e, e, 1f);
             s.sortingOrder = Mathf.Sin(ang) > 0f ? orden - 2 : orden + 2;   // pasan por detrás y por delante
             Color c = color; c.a = parpadeoFinal ? 0.4f : 1f;
             s.color = c;
         }
+        // Los objetos de la carrera: una órbita grande alrededor (pasan por delante y por detrás), a todo color.
+        for (int i = 0; i < objetosOrbita.Count; i++)
+        {
+            SpriteRenderer o = objetosOrbita[i];
+            o.enabled = true;
+            float ang = -Time.time * 1.6f + i * Mathf.PI * 2f / objetosOrbita.Count;
+            float y = 0.6f + Mathf.Sin(ang) * 0.42f + Mathf.Sin(Time.time * 4f + i * 1.3f) * 0.07f;
+            o.transform.localPosition = new Vector3(Mathf.Cos(ang) * 1.12f, y, 0f);
+            o.transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 3f + i) * 14f);
+            float eo = 0.95f + 0.12f * Mathf.Sin(Time.time * 6f + i);
+            o.transform.localScale = new Vector3(eo, eo, 1f);
+            o.sortingOrder = Mathf.Sin(ang) > 0f ? orden - 2 : orden + 3;
+            o.color = new Color(1f, 1f, 1f, parpadeoFinal ? 0.4f : 1f);
+        }
+        if (anillo != null)
+        {
+            anillo.enabled = true;
+            float ea = 1.05f + 0.08f * Mathf.Sin(Time.time * 7f);
+            anillo.transform.localPosition = new Vector3(0f, -0.02f, 0f);
+            anillo.transform.localScale = new Vector3(ea, ea, 1f);
+            anillo.flipX = (int)(Time.time * 8f) % 2 == 0;   // las marcas "corren" alrededor
+            anillo.sortingOrder = orden - 3;
+            Color ca = color; ca.a = parpadeoFinal ? 0.3f : 0.75f;
+            anillo.color = ca;
+        }
+        // Al caminar va dejando objetos de su carrera.
+        Vector2 aquiEstela = transform.position;
+        if (objetosCarrera != null && Time.time >= proximaEstela && (aquiEstela - ultimaPosEstela).sqrMagnitude > 0.04f)
+        {
+            proximaEstela = Time.time + 0.16f;
+            ParticulaSimple.Crear(new[] { objetosCarrera[Random.Range(0, objetosCarrera.Length)] },
+                aquiEstela + new Vector2(Random.Range(-0.3f, 0.3f), Random.Range(0.2f, 0.7f)),
+                new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.6f, 1.2f)), 0.7f, orden - 1, Color.white, 0.8f, 0.35f, 1.5f);
+        }
+        ultimaPosEstela = aquiEstela;
+
         // Chispas eléctricas de vez en cuando.
         rayo.enabled = rayos != null && Random.value < 0.25f;
         if (rayo.enabled)

@@ -146,15 +146,17 @@ public class EscombroCayendo : MonoBehaviour
         transform.position = p;
         transform.Rotate(0f, 0f, giro * Time.deltaTime);
 
-        // ¿Le cayó al muñeco?
-        if (muneco != null && muneco.isActiveAndEnabled && muneco.PuedeRecibirGolpe)
+        // ¿Le cayó a algún muñeco? (en multijugador hay uno por jugador)
+        for (int k = 0; k < Muneco.Todos.Count; k++)
         {
-            Vector2 pies = muneco.transform.position;
+            Muneco mk = Muneco.Todos[k];
+            if (mk == null || !mk.isActiveAndEnabled || !mk.PuedeRecibirGolpe) continue;
+            Vector2 pies = mk.transform.position;
             float radio = RadioEscombro * transform.localScale.x;
             if (Mathf.Abs(p.x - pies.x) < MedioAnchoMuneco + radio &&
                 p.y > pies.y - radio && p.y < pies.y + AltoMuneco + radio)
             {
-                muneco.RecibirGolpe();
+                mk.RecibirGolpe();
                 Romperse(3);
                 return;
             }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
@@ -240,6 +241,9 @@ public class JefeFinal : MonoBehaviour
     /// <summary>Lanza un escombro en arco hacia donde está el muñeco; una marca roja avisa dónde va a caer.</summary>
     private IEnumerator LanzarEscombro()
     {
+        // En multijugador apunta a uno de los muñecos (al azar entre los que no están desarmados).
+        Muneco objetivoM = ElegirMuneco();
+        if (objetivoM != null) muneco = objetivoM;
         if (muneco == null) muneco = FindAnyObjectByType<Muneco>();
         if (muneco == null || dem == null) yield break;
         Vector2 desde = (Vector2)dem.transform.position + Vector2.up * (0.9f * escalaActual);
@@ -273,8 +277,18 @@ public class JefeFinal : MonoBehaviour
         EfectoSprite.Reproducir(ArteNiveles.De(a => a.polvoImpacto), hacia, 42, 1f, 12f);
         GestorAudio.Reproducir(Snd.ImpactoEscombro);
         CamaraSeguimiento.Temblar(0.06f, 0.15f);
-        if (muneco != null && Vector2.Distance(muneco.CentroCuerpo, hacia) < 0.6f) muneco.RecibirGolpe();
+        Muneco golpeado = null;
+        foreach (Muneco mk in Muneco.Todos)
+            if (mk != null && mk.isActiveAndEnabled && Vector2.Distance(mk.CentroCuerpo, hacia) < 0.6f) { golpeado = mk; break; }
+        if (golpeado != null) golpeado.RecibirGolpe();
         else DanarVentanaCerca(hacia, 0.7f);
+    }
+
+    private static Muneco ElegirMuneco()
+    {
+        List<Muneco> vivos = new List<Muneco>();
+        foreach (Muneco m in Muneco.Todos) if (m != null && m.isActiveAndEnabled && !m.Desarmado) vivos.Add(m);
+        return vivos.Count > 0 ? vivos[Random.Range(0, vivos.Count)] : null;
     }
 
     private void DanarVentanaCerca(Vector2 punto, float radio)
@@ -339,8 +353,9 @@ public class JefeFinal : MonoBehaviour
             EfectoSprite.Reproducir(ArteNiveles.De(a => a.polvoImpacto), v.Centro, 42, 1.1f, 14f);
             GestorAudio.Reproducir(Snd.GolpeObjeto, 0.8f, 0.9f + i * 0.05f);
             CamaraSeguimiento.Temblar(0.09f, 0.12f);
-            if (muneco != null && Mathf.Abs(muneco.CentroCuerpo.y - v.Centro.y) < 0.5f && Mathf.Abs(muneco.CentroCuerpo.x - v.Centro.x) < 0.7f)
-                muneco.RecibirGolpe();
+            foreach (Muneco mk in Muneco.Todos)
+                if (mk != null && mk.isActiveAndEnabled && Mathf.Abs(mk.CentroCuerpo.y - v.Centro.y) < 0.5f && Mathf.Abs(mk.CentroCuerpo.x - v.Centro.x) < 0.7f)
+                    mk.RecibirGolpe();
             yield return new WaitForSeconds(0.14f);
         }
         filaAviso = -1;

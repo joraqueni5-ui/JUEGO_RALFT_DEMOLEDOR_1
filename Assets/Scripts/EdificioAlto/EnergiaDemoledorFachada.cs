@@ -29,6 +29,9 @@ public class EnergiaDemoledorFachada : MonoBehaviour
     /// <summary>Energía de 0 a 1.</summary>
     public float Energia { get { return Mathf.Clamp01(energia / 100f); } }
 
+    /// <summary>Invitado del multijugador: la energía que manda el anfitrión (aquí no se simula).</summary>
+    public void FijarRemoto(float porcentaje) { energia = Mathf.Clamp(porcentaje, 0f, 100f); }
+
     private void Awake()
     {
         edificio = GetComponent<EdificioAlto>();

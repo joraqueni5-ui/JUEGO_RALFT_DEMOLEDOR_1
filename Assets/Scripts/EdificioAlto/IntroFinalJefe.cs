@@ -36,7 +36,7 @@ public class IntroFinalJefe : MonoBehaviour
         yield return null;   // que todo el nivel termine de arrancar
         cam = Camera.main;
         seguimiento = cam != null ? cam.GetComponent<CamaraSeguimiento>() : null;
-        muneco = FindAnyObjectByType<Muneco>();
+        muneco = Muneco.Local != null ? Muneco.Local : FindAnyObjectByType<Muneco>();
         dem = FindAnyObjectByType<DemoledorAutomatico>();
         if (cam == null || muneco == null || dem == null) { Terminar(); yield break; }
         fuente = FabricaUIArcade.Fuente != null ? FabricaUIArcade.Fuente : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");

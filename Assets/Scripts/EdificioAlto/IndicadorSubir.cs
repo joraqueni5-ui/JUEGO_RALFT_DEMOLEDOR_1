@@ -16,7 +16,7 @@ public class IndicadorSubir : MonoBehaviour
 
     private void Start()
     {
-        muneco = FindAnyObjectByType<Muneco>();
+        muneco = Muneco.Local != null ? Muneco.Local : FindAnyObjectByType<Muneco>();
         gestor = FindAnyObjectByType<GestorJuego>();
         Crear();
     }

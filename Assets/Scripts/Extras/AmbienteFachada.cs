@@ -236,7 +236,7 @@ public class AmbienteFachada : MonoBehaviour
         }
 
         // Gente: se balancea, alguno salta y señala (se voltea hacia el edificio).
-        Muneco m = muneco != null ? muneco : (muneco = Object.FindAnyObjectByType<Muneco>());
+        Muneco m = muneco != null ? muneco : (muneco = Muneco.Local != null ? Muneco.Local : Object.FindAnyObjectByType<Muneco>());
         foreach (Persona g in gente)
         {
             if (g.sr == null) continue;

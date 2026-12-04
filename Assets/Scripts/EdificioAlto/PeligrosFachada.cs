@@ -98,7 +98,7 @@ public class PeligrosFachada : MonoBehaviour
 
         if (Time.time >= proximoPoder && !poderEnCurso)
         {
-            proximoPoder = Time.time + Random.Range(intervaloPoderMinimo, intervaloPoderMaximo);
+            proximoPoder = Time.time + Random.Range(intervaloPoderMinimo, intervaloPoderMaximo) * Personajes.FactorJugadores;
             StartCoroutine(RutinaPoder());
         }
     }
@@ -161,10 +161,11 @@ public class PeligrosFachada : MonoBehaviour
                 paloma.transform.position = new Vector3(x, y, 0f);
                 Aletear(paloma, t);
 
-                if (muneco != null && muneco.enabled && muneco.PuedeRecibirGolpe &&
-                    Vector2.Distance(paloma.transform.position, muneco.CentroCuerpo) < radioContacto)
+                foreach (Muneco mk in Muneco.Todos)
                 {
-                    muneco.RecibirGolpe();
+                    if (mk != null && mk.enabled && mk.PuedeRecibirGolpe &&
+                        Vector2.Distance(paloma.transform.position, mk.CentroCuerpo) < radioContacto)
+                        mk.RecibirGolpe();
                 }
             }
             yield return null;
@@ -331,9 +332,12 @@ public class PeligrosFachada : MonoBehaviour
                 bool visible = !parpadea || ((int)(Time.time * 10f) % 2) == 0;
                 foreach (SpriteRenderer r in rs) r.enabled = visible;
 
-                if (muneco != null && muneco.enabled && Vector2.Distance(poder.transform.position, muneco.CentroCuerpo) < radioRecogida)
+                Muneco recoge = null;
+                foreach (Muneco mk in Muneco.Todos)
+                    if (mk != null && mk.enabled && !mk.Desarmado && Vector2.Distance(poder.transform.position, mk.CentroCuerpo) < radioRecogida) { recoge = mk; break; }
+                if (recoge != null)
                 {
-                    Recoger(vida, donde);
+                    Recoger(vida, donde, recoge);
                     break;
                 }
             }
@@ -344,17 +348,17 @@ public class PeligrosFachada : MonoBehaviour
         poderEnCurso = false;
     }
 
-    private void Recoger(bool vida, Vector3 donde)
+    private void Recoger(bool vida, Vector3 donde, Muneco quien)
     {
         GestorAudio.Reproducir(Snd.PoderRecoger);
         if (vida)
         {
-            bool gano = gestor != null && gestor.GanarVida(1, vidasMaximas);
+            bool gano = gestor != null && gestor.GanarVidaDe(quien != null ? quien.indiceRed : 0, 1, vidasMaximas);
             TextoFlotante.Mostrar((Vector2)donde + Vector2.up * 0.9f, gano ? "+1 VIDA" : "VIDAS AL MÁXIMO", new Color(1f, 0.45f, 0.5f));
         }
         else
         {
-            muneco.DarInvulnerabilidad(duracionInvulnerable);
+            (quien != null ? quien : muneco).DarInvulnerabilidad(duracionInvulnerable);
             TextoFlotante.Mostrar((Vector2)donde + Vector2.up * 0.9f, "¡INVENCIBLE!", new Color(1f, 0.85f, 0.2f));
         }
     }

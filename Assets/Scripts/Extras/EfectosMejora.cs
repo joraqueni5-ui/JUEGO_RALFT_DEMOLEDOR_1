@@ -14,10 +14,18 @@ public class ParticulaSimple : MonoBehaviour
     // Reciclaje: crear y destruir objetos a cada rato traba en celulares lentos; se reutilizan los que terminaron.
     private static readonly Stack<ParticulaSimple> libres = new Stack<ParticulaSimple>();
 
+    /// <summary>Partículas en pantalla ahora mismo.</summary>
+    public static int Vivas { get; private set; }
+    private const int MaximoVivas = 140;
+    private void OnEnable() { Vivas++; }
+    private void OnDisable() { Vivas = Mathf.Max(0, Vivas - 1); }
+
     public static ParticulaSimple Crear(Sprite[] cuadros, Vector2 pos, Vector2 velocidad, float vida, int orden,
         Color color, float escalaInicial = 1f, float escalaFinal = 1f, float gravedad = 0f, Transform padre = null)
     {
         if (cuadros == null || cuadros.Length == 0) return null;
+        // Con muchos objetos rotos el humo y las chispas crecían sin límite: pasado el tope no se crean más (no se nota).
+        if (Vivas >= MaximoVivas) return null;
         ParticulaSimple p = null;
         while (p == null && libres.Count > 0) p = libres.Pop();   // las que se destruyeron con la escena salen como null
         GameObject g;
@@ -90,7 +98,12 @@ public class ImpactoPausa : MonoBehaviour
     public static void Breve(float segundos)
     {
         if (segundos <= 0f) return;
+        // En multijugador el anfitrión simula para los dos: congelar su tiempo traba también al compañero, que no ve el golpe.
+        if (RedJuego.EnPartida) return;
+        // Varias seguidas (dos ataques especiales y un golpe en el mismo segundo) se sienten como tirones, no como impacto.
+        if (!activa_() && Time.unscaledTime < proximaPermitida) return;
         if (!activa_() && !Mathf.Approximately(Time.timeScale, 1f)) return;   // pausa, transformación, etc.
+        proximaPermitida = Time.unscaledTime + segundos + 0.8f;
         if (inst == null)
         {
             GameObject g = new GameObject("[ImpactoPausa]");
@@ -101,6 +114,7 @@ public class ImpactoPausa : MonoBehaviour
     }
 
     private static bool activa_() { return inst != null && inst.activa; }
+    private static float proximaPermitida;
 
     private IEnumerator Rutina()
     {
