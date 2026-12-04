@@ -718,7 +718,7 @@ public class TutorialGuiado : MonoBehaviour
         GameObject g = new GameObject("[Tutorial]", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvas = g.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 85;
+        canvas.sortingOrder = 120;
         CanvasScaler cs = g.GetComponent<CanvasScaler>();
         cs.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         cs.referenceResolution = new Vector2(1920f, 1080f);
@@ -731,7 +731,7 @@ public class TutorialGuiado : MonoBehaviour
         panel = fondo.rectTransform;
         panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 1f);
         panel.pivot = new Vector2(0.5f, 1f);
-        panel.anchoredPosition = new Vector2(0f, -14f);
+        panel.anchoredPosition = new Vector2(0f, -86f);   // debajo de la franja del HUD
         panel.sizeDelta = new Vector2(1180f, 250f);
 
         textoPaso = Texto("Paso", panel, 24, new Color(1f, 0.83f, 0.3f), new Vector2(0f, -30f));
@@ -762,7 +762,7 @@ public class TutorialGuiado : MonoBehaviour
         RectTransform raiz = (RectTransform)canvas.transform;
         Image saltar = Boton(raiz, "SALTAR TUTORIAL", Vector2.zero, new Color(0.45f, 0.48f, 0.6f, 0.9f), Saltar, 22, new Vector2(250f, 60f));
         saltar.rectTransform.anchorMin = saltar.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-        saltar.rectTransform.anchoredPosition = new Vector2(470f, -300f);
+        saltar.rectTransform.anchoredPosition = new Vector2(470f, -372f);
         botonSaltar = saltar.gameObject;
     }
 
@@ -779,7 +779,7 @@ public class TutorialGuiado : MonoBehaviour
         panel.sizeDelta = new Vector2(1180f, teclas != null ? 300f : 250f);
         filaTeclas.anchoredPosition = new Vector2(0f, -218f);
         textoSeguir.rectTransform.anchoredPosition = new Vector2(0f, teclas != null ? -280f : -222f);
-        if (botonSaltar != null) ((RectTransform)botonSaltar.transform).anchoredPosition = new Vector2(470f, teclas != null ? -350f : -300f);
+        if (botonSaltar != null) ((RectTransform)botonSaltar.transform).anchoredPosition = new Vector2(470f, teclas != null ? -422f : -372f);
         GestorAudio.Reproducir(Snd.PoderRecoger, 0.35f);
     }
 
