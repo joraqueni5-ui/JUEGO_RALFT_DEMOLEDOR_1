@@ -28,7 +28,7 @@ namespace DemoledorUnifranz.UI.Menus
         // ------------------------------------------------------------ multijugador
         /// <summary>Multijugador: devuelve true si ese personaje ya lo eligió el compañero (no se puede repetir).</summary>
         public static Func<int, bool> Ocupado;
-        /// <summary>Texto de estado abajo ("ESPERANDO A TU COMPAÑERO...", "TU COMPAÑERO ELIGIÓ A ...").</summary>
+        /// <summary>Texto de estado abajo ("ESPERANDO A LOS DEMÁS...", "TU COMPAÑERO ELIGIÓ A ...").</summary>
         public static string Estado = "";
 
         private bool multi, esperando;
@@ -150,7 +150,7 @@ namespace DemoledorUnifranz.UI.Menus
                 etiquetasOcupado = new Text[n];
                 for (int i = 0; i < n; i++)
                 {
-                    Text t = FabricaUIArcade.CrearTexto(tarjetas[i].transform, "Ocupado", "TU COMPAÑERO", 26, PaletaArcade.Naranja, TextAnchor.MiddleCenter, 3f, 0f, true);
+                    Text t = FabricaUIArcade.CrearTexto(tarjetas[i].transform, "Ocupado", "YA ELEGIDO", 26, PaletaArcade.Naranja, TextAnchor.MiddleCenter, 3f, 0f, true);
                     FabricaUIArcade.Centrar(t.rectTransform, new Vector2(0f, 140f), new Vector2(ancho, 36f));
                     t.enabled = false;
                     etiquetasOcupado[i] = t;
@@ -225,7 +225,7 @@ namespace DemoledorUnifranz.UI.Menus
             if (textoEstado != null)
             {
                 string e = Estado;
-                if (string.IsNullOrEmpty(e)) e = esperando ? "ESPERANDO A TU COMPAÑERO..." : "ELIGE Y PULSA ¡LISTO!";
+                if (string.IsNullOrEmpty(e)) e = esperando ? "ESPERANDO A LOS DEMÁS..." : "ELIGE Y PULSA ¡LISTO!";
                 textoEstado.text = e;
                 textoEstado.color = Time.unscaledTime < finError ? new Color(1f, 0.4f, 0.35f) : PaletaArcade.Amarillo;
             }
@@ -240,7 +240,7 @@ namespace DemoledorUnifranz.UI.Menus
                 if (Ocupado != null && Ocupado(indice))
                 {
                     GestorAudio.Reproducir(Snd.MenuVolver);
-                    Estado = "¡ESE YA LO ELIGIÓ TU COMPAÑERO! ELIGE OTRO";
+                    Estado = "¡ESE YA LO ELIGIÓ UN COMPAÑERO! ELIGE OTRO";
                     finError = Time.unscaledTime + 2.5f;
                     Refrescar();
                     return;

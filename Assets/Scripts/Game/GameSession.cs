@@ -137,6 +137,12 @@ namespace DemoledorUnifranz.Game
         /// <summary>Modo SUPERVIVENCIA: el escenario nuevo con oleadas de villanos (no hay ascensor: se trata de aguantar).</summary>
         public static bool Supervivencia;
 
+        /// <summary>Multijugador: vidas con que cada jugador (0 a 3) empieza el piso siguiente (0 = las de siempre).</summary>
+        public static int[] VidasRed = new int[4];
+
+        /// <summary>TUTORIAL guiado en la planta baja (botón TUTORIAL del menú). Ver TutorialGuiado.</summary>
+        public static bool Tutorial;
+
         /// <summary>Modo elegido en el menú NIVELES (SegunEscena = el que marca SelectorModoJuego en la escena).</summary>
         public enum ModoElegido { SegunEscena, Original, Pisos }
         public static ModoElegido ModoSeleccionado = ModoElegido.SegunEscena;
@@ -149,6 +155,7 @@ namespace DemoledorUnifranz.Game
         {
             NuevaPartida();
             Supervivencia = false;
+            Tutorial = false;
             ModoSeleccionado = modoPisos ? ModoElegido.Pisos : ModoElegido.Original;
             if (!modoPisos) return;
             PisoActual = Mathf.Max(0, piso);
@@ -160,6 +167,7 @@ namespace DemoledorUnifranz.Game
         {
             ModoSeleccionado = ModoElegido.SegunEscena;
             EnNivelFinal = false;
+            for (int i = 0; i < VidasRed.Length; i++) VidasRed[i] = 0;
             PisoActual = 0;
             PisoMaximo = 0;
             PuntosAcumulados = 0;

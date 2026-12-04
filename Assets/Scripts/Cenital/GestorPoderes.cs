@@ -48,7 +48,7 @@ public class GestorPoderes : MonoBehaviour
         if (Time.time < proximo) return;
 
         proximo = Time.time + SiguienteIntervalo();
-        if (PoderRecogible.Cantidad >= def.maxPoderesEnPiso) return;
+        if (PoderRecogible.Cantidad >= def.maxPoderesEnPiso + Personajes.PoderesExtraJugadores) return;
         Aparecer();
     }
 

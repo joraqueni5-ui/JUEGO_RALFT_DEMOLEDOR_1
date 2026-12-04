@@ -466,7 +466,9 @@ public class ControlesTactiles : MonoBehaviour
         escalador.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
         escalador.scaleFactor = 1f;
 
-        bool cenital = Object.FindAnyObjectByType<JugadorCenital>() != null || RedJuego.EsInvitadoEnPartida;
+        // El invitado tiene sus personajes apagados: en la fachada igual quedan los muñecos (y van los botones de saltar).
+        bool cenital = Object.FindAnyObjectByType<JugadorCenital>() != null ||
+                       (RedJuego.EsInvitadoEnPartida && Object.FindAnyObjectByType<Muneco>(FindObjectsInactive.Include) == null);
         CrearControles(cenital);
     }
 

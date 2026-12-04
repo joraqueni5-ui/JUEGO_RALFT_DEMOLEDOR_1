@@ -232,6 +232,8 @@ public class EspejoAnfitrion : MonoBehaviour
             return true;
         if (raizMapa != null && t.IsChildOf(raizMapa)) return false;
         if (t.GetComponentInParent<AmbienteNivel>(true) != null || t.GetComponentInParent<Camera>(true) != null) return false;
+        // La ciudad, el cielo y el fondo del nivel final: cada equipo los dibuja solo (dependen de su propia cámara).
+        if (t.GetComponentInParent<AmbienteFachada>(true) != null || t.GetComponentInParent<FondoParalaje>(true) != null) return false;
         if (t.GetComponentInParent<Canvas>(true) != null) return false;
         return true;
     }
@@ -367,24 +369,57 @@ public class EspejoAnfitrion : MonoBehaviour
         return id;
     }
 
-    /// <summary>El invitado no tiene este sprite: se lo manda como PNG.</summary>
-    public void EnviarPng(int id)
+    // Pedidos de PNG en cola: cada uno lee una textura de la GPU y la comprime, y al empezar un piso el invitado puede pedir
+    // decenas a la vez. Antes se hacían todos en el mismo cuadro (tirón del anfitrión); ahora van de a dos por cuadro.
+    // Cada pedido lleva a quién mandarle el PNG (con varios invitados, solo al que lo pidió).
+    private readonly Queue<long> pngPendientes = new Queue<long>();
+    private readonly HashSet<long> pngEnCola = new HashSet<long>();
+    private readonly Dictionary<int, byte[]> pngHechos = new Dictionary<int, byte[]>();
+
+    /// <summary>El invitado no tiene este sprite: se lo manda como PNG (en cola, de a poco).</summary>
+    public void EnviarPng(int id, int destino = -1)
+    {
+        long clave = (long)id * 8 + (destino + 1);
+        if (id <= 0 || id >= spritePorId.Count || pngEnCola.Contains(clave)) return;
+        pngEnCola.Add(clave);
+        pngPendientes.Enqueue(clave);
+    }
+
+    private void Update()
+    {
+        for (int i = 0; i < 2 && pngPendientes.Count > 0; i++)
+        {
+            long clave = pngPendientes.Dequeue();
+            pngEnCola.Remove(clave);
+            int id = (int)(clave / 8), destino = (int)(clave % 8) - 1;
+            if (RedJuego.EsAnfitrionEnPartida) EnviarPngAhora(id, destino);
+        }
+    }
+
+    private void EnviarPngAhora(int id, int destino)
     {
         if (id <= 0 || id >= spritePorId.Count) return;
         Sprite s = spritePorId[id];
         if (s == null || s.texture == null) return;
-        byte[] png = CodificarSprite(s);
+        byte[] png;
+        if (!pngHechos.TryGetValue(id, out png)) { png = CodificarSprite(s); pngHechos[id] = png; }
         if (png == null) return;
         Rect rr = s.rect;
         Vector2 piv = s.pivot;
         Vector4 borde = s.border;
         float ppu = s.pixelsPerUnit;
+        int antes = RedJuego.Destino;
+        RedJuego.Destino = destino;
+        try
+        {
         RedJuego.Enviar(MsgRed.SpritePng, x =>
         {
             x.Write(id); x.Write(png.Length); x.Write(png);
             x.Write(rr.width); x.Write(rr.height); x.Write(piv.x); x.Write(piv.y); x.Write(ppu);
             x.Write(borde.x); x.Write(borde.y); x.Write(borde.z); x.Write(borde.w);
         });
+        }
+        finally { RedJuego.Destino = antes; }
     }
 
     private static byte[] CodificarSprite(Sprite s)
@@ -458,6 +493,9 @@ public class EspejoInvitado : MonoBehaviour
     }
 
     private readonly Dictionary<int, Marioneta> marionetas = new Dictionary<int, Marioneta>();
+    private readonly Stack<Marioneta> libresSprite = new Stack<Marioneta>();
+    private readonly Stack<Marioneta> libresTexto = new Stack<Marioneta>();
+    private const int MaxLibres = 200;
     private readonly Dictionary<int, DefSprite> defs = new Dictionary<int, DefSprite>();
     private Dictionary<string, Sprite> indice;
     private float ultimoIndice = -10f;
@@ -523,7 +561,9 @@ public class EspejoInvitado : MonoBehaviour
             if (s != null) return s;
             return null;   // ambiguo: se pide el PNG
         }
-        if (Time.unscaledTime - ultimoIndice < 1.5f && indice != null) return null;
+        // Rehacer el índice recorre todos los sprites cargados en memoria, que son cada vez más a medida que avanza la
+        // partida: hacerlo cada 1,5 s trababa al invitado. Ahora como mucho cada 20 s; mientras tanto se pide el PNG.
+        if (indice != null && Time.unscaledTime - ultimoIndice < 20f) return null;
         // Reconstruye el índice con todo lo cargado en memoria (los sprites del piso y de Resources ya usados).
         ultimoIndice = Time.unscaledTime;
         indice = new Dictionary<string, Sprite>();
@@ -589,7 +629,7 @@ public class EspejoInvitado : MonoBehaviour
             if (nuevo)
             {
                 byte tipo = r.ReadByte();
-                if (marionetas.TryGetValue(id, out mar)) { Destroy(mar.go); marionetas.Remove(id); }
+                if (marionetas.TryGetValue(id, out mar)) { Liberar(mar); marionetas.Remove(id); }
                 mar = Crear(id, tipo);
             }
             else if (!marionetas.TryGetValue(id, out mar)) mar = null;
@@ -600,12 +640,35 @@ public class EspejoInvitado : MonoBehaviour
         {
             int id = r.ReadInt32();
             Marioneta mar;
-            if (marionetas.TryGetValue(id, out mar)) { Destroy(mar.go); marionetas.Remove(id); }
+            if (marionetas.TryGetValue(id, out mar)) { Liberar(mar); marionetas.Remove(id); }
         }
+    }
+
+    /// <summary>Guarda la marioneta apagada para reutilizarla (los efectos aparecen y desaparecen todo el tiempo).</summary>
+    private void Liberar(Marioneta mar)
+    {
+        if (mar == null || mar.go == null) return;
+        Stack<Marioneta> pila = mar.tm != null ? libresTexto : libresSprite;
+        if (pila.Count >= MaxLibres) { Destroy(mar.go); return; }
+        mar.go.SetActive(false);
+        pila.Push(mar);
     }
 
     private Marioneta Crear(int id, byte tipo)
     {
+        Stack<Marioneta> pila = tipo == CampoEspejo.TipoTexto ? libresTexto : libresSprite;
+        while (pila.Count > 0)
+        {
+            Marioneta usada = pila.Pop();
+            if (usada == null || usada.go == null) continue;
+            // Un registro nuevo trae todos sus campos (posición, sprite, color, orden...), así que no hace falta limpiarla.
+            usada.sprite = 0;
+            usada.go.transform.localRotation = Quaternion.identity;
+            usada.go.transform.localScale = Vector3.one;
+            usada.go.SetActive(true);
+            marionetas[id] = usada;
+            return usada;
+        }
         Marioneta mar = new Marioneta();
         mar.go = new GameObject(tipo == CampoEspejo.TipoTexto ? "Texto" : "Sprite");
         mar.go.transform.SetParent(transform, false);

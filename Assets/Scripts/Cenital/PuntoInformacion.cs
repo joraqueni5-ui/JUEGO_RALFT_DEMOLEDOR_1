@@ -176,7 +176,7 @@ public class PuntoInformacion : MonoBehaviour
                 if (!leido && piso != null && piso.RegistrarInfoLeida(indice)) { leido = true; primeraVez = true; }
                 else if (!leido && indice < 0) { leido = true; primeraVez = true; }
                 Pintar();
-                if (j.controlRemoto) RedJuego.EnviarDatoUtil(indice, primeraVez);
+                if (j.controlRemoto) RedJuego.EnviarDatoUtil(indice, primeraVez, j.indiceRed);
                 else PanelDatoUtil.Mostrar(transform, indice, ficha, dato, primeraVez);
             }
             dentroRed[k] = encima;

@@ -412,7 +412,8 @@ public class AccesorioJugador : MonoBehaviour
     {
         Progreso.Premio p = Progreso.Accesorios[Progreso.AccesorioElegido];
         Sprite s = ArteExtra.Uno(p.sprite);
-        cuerpo = GetComponentInChildren<SpriteRenderer>();
+        Muneco mu = GetComponent<Muneco>();   // en la fachada el cuerpo visible es el del personaje elegido
+        cuerpo = mu != null && mu.Dibujo != null && mu.Dibujo.enabled ? mu.Dibujo : GetComponentInChildren<SpriteRenderer>();
         if (s == null || cuerpo == null) { enabled = false; return; }
         switch (p.id)
         {

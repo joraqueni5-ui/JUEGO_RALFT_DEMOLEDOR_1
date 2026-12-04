@@ -99,8 +99,22 @@ public static class Personajes
     /// <summary>Multiplica el intervalo de los potenciadores extra (Lucía, de Gastronomía, consigue más).</summary>
     public static float FactorIntervaloPotenciadores
     {
-        get { return Actual.id == "gastronomia" ? 0.7f : (Actual.id == "comunicacion" ? 0.8f : 1f); }
+        get { return (Actual.id == "gastronomia" ? 0.7f : (Actual.id == "comunicacion" ? 0.8f : 1f)) * FactorJugadores; }
     }
+
+    /// <summary>Con más jugadores salen más potenciadores: 1 o 2 jugadores igual que siempre, 3 un poco más seguido, 4 más.</summary>
+    public static float FactorJugadores
+    {
+        get
+        {
+            if (!RedJuego.EnPartida) return 1f;
+            int n = RedJuego.JugadoresPresentes;
+            return n >= 4 ? 0.65f : n == 3 ? 0.78f : 0.9f;
+        }
+    }
+
+    /// <summary>Poderes extra que pueden estar a la vez en el piso con más jugadores (0 jugando solo o de a 2).</summary>
+    public static int PoderesExtraJugadores { get { return RedJuego.EnPartida ? Mathf.Max(0, RedJuego.JugadoresPresentes - 2) : 0; } }
 
     /// <summary>Alguien al azar para la gente del piso: estudiantes y plantel (un poco más de estudiantes).</summary>
     public static Ficha AlAzar()

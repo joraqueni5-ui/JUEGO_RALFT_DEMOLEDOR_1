@@ -8,9 +8,10 @@ using DemoledorUnifranz.Game;
 using DemoledorUnifranz.UI.Menus;
 
 /// <summary>
-/// Menú MULTIJUGADOR: CREAR PARTIDA (elige el piso y espera) o UNIRSE (lista de partidas de la red Wi-Fi o la IP a mano).
-/// Al conectarse, los dos eligen personaje a la vez (no se puede repetir: el del compañero queda bloqueado) y, cuando
-/// los dos están listos, cuenta 3 y empieza el piso en los dos equipos.
+/// Menú MULTIJUGADOR (2 a 4 jugadores): CREAR PARTIDA (cuántos jugadores, el piso y la dificultad; luego espera a que la
+/// sala se llene: 2/2, 3/3 o 4/4) o UNIRSE (lista de partidas de la red Wi-Fi con sus lugares, o la IP a mano).
+/// Con la sala llena, todos eligen personaje a la vez (no se puede repetir: los de los compañeros quedan bloqueados) y,
+/// cuando todos están listos, cuenta 3 y empieza el piso en todos los equipos. Si alguien se va antes, se vuelve a esperar.
 /// </summary>
 public class LobbyRed : MonoBehaviour
 {
@@ -22,7 +23,7 @@ public class LobbyRed : MonoBehaviour
         "PISO 4 · AULAS 400", "PISO 5 · AULAS 500", "PISO 6 · TERRAZA Y BIBLIOTECA",
     };
 
-    private enum Pantalla { Inicio, ElegirPiso, Esperando, Unirse, Eligiendo, Cuenta }
+    private enum Pantalla { Inicio, ElegirJugadores, ElegirPiso, Esperando, Unirse, EnSala, Eligiendo, Cuenta }
     private Pantalla pantalla;
 
     private KitSpritesArcade kit;
@@ -33,7 +34,9 @@ public class LobbyRed : MonoBehaviour
     private readonly List<GameObject> botonesPartidas = new List<GameObject>();
     private float proximoRefresco, finCuenta;
     private int cuentaMostrada;
-    private string nombreCompanero = "";
+    private int jugadoresElegidos = 2;
+    private Text[] filasSala;
+    private string pisoTexto = "";
 
     public static bool Abierto { get { return abierto != null; } }
 
@@ -55,6 +58,29 @@ public class LobbyRed : MonoBehaviour
         abierto.IrA(Pantalla.Inicio);
         abierto.estado.text = string.IsNullOrEmpty(RedJuego.UltimoMensaje) ? "Se cortó la conexión." : RedJuego.UltimoMensaje;
         abierto.estado.color = new Color(1f, 0.45f, 0.4f);
+    }
+
+    /// <summary>
+    /// Anfitrión: un invitado se fue de la sala antes de empezar. Se libera su lugar y, si ya estaban eligiendo personaje,
+    /// todos vuelven a esperar a que la sala se llene otra vez.
+    /// </summary>
+    public static void JugadorSalio(int indice, string nombre)
+    {
+        if (abierto == null || !RedJuego.EsAnfitrion) return;
+        abierto.Salio(nombre);
+    }
+
+    private void Salio(string nombre)
+    {
+        if (pantalla == Pantalla.Eligiendo)
+        {
+            SelectorPersonaje.CerrarAbierto();
+            for (int i = 0; i < RedJuego.MaxJugadores; i++) RedJuego.PersonajesRed[i] = -1;
+        }
+        if (pantalla == Pantalla.Eligiendo || pantalla == Pantalla.Esperando) IrA(Pantalla.Esperando);
+        EnviarSala();
+        estado.text = (string.IsNullOrEmpty(nombre) ? "Un compañero" : nombre) + " salió de la sala. Esperando...";
+        estado.color = new Color(1f, 0.6f, 0.4f);
     }
 
     private void OnEnable() { RedJuego.AlMensaje += AlMensaje; }
@@ -106,22 +132,45 @@ public class LobbyRed : MonoBehaviour
     {
         pantalla = p;
         Limpiar();
+        filasSala = null;
         estado.color = PaletaArcade.Amarillo;
         switch (p)
         {
             case Pantalla.Inicio:
                 titulo.text = "MULTIJUGADOR";
-                subtitulo.text = "DOS JUGADORES EN LA MISMA RED WI-FI (O EN EL HOTSPOT DE UN CELULAR)";
-                estado.text = "Uno crea la partida y el otro se une. ¡Y llegan DOS demoledores!";
-                Button crear = Boton("CREAR PARTIDA", kit.botonAmarillo, new Vector2(0f, 150f), new Vector2(640f, 110f), () => IrA(Pantalla.ElegirPiso), 42, kit.iconoJugar);
+                subtitulo.text = "DE 2 A 4 JUGADORES EN LA MISMA RED WI-FI (O EN EL HOTSPOT DE UN CELULAR)";
+                estado.text = "Uno crea la partida y los demás se unen. ¡Y llegan más demoledores!";
+                Button crear = Boton("CREAR PARTIDA", kit.botonAmarillo, new Vector2(0f, 150f), new Vector2(640f, 110f), () => IrA(Pantalla.ElegirJugadores), 42, kit.iconoJugar);
                 Button unirse = Boton("UNIRSE", kit.botonAzul, new Vector2(0f, 10f), new Vector2(640f, 110f), () => { RedJuego.Buscar(); IrA(Pantalla.Unirse); }, 42, kit.iconoArriba);
                 Button volver = Boton("VOLVER", kit.botonRojo, new Vector2(0f, -140f), new Vector2(480f, 96f), Cerrar, 36, kit.iconoCasa);
                 FabricaUIArcade.NavegacionVertical(crear, unirse, volver);
                 Seleccionar(crear);
                 break;
 
-            case Pantalla.ElegirPiso:
+            case Pantalla.ElegirJugadores:
                 titulo.text = "CREAR PARTIDA";
+                subtitulo.text = "¿CUÁNTOS JUGADORES VAN A SER?";
+                estado.text = "La partida empieza recién cuando estén todos.";
+                {
+                    List<Selectable> ops = new List<Selectable>();
+                    for (int n = 2; n <= RedJuego.MaxJugadores; n++)
+                    {
+                        int k = n;
+                        int dem = RedJuego.DemoledoresPara(n);
+                        Sprite sp = n == 2 ? kit.botonAzul : n == 3 ? kit.botonMorado : kit.botonAmarillo;
+                        Button b = Boton(n + " JUGADORES  ·  " + dem + " DEMOLEDORES", sp, new Vector2(0f, 200f - (n - 2) * 110f),
+                            new Vector2(860f, 96f), () => { jugadoresElegidos = k; IrA(Pantalla.ElegirPiso); }, 36);
+                        ops.Add(b);
+                    }
+                    Button atras = Boton("VOLVER", kit.botonRojo, new Vector2(0f, -160f), new Vector2(420f, 86f), () => IrA(Pantalla.Inicio), 32, kit.iconoCasa);
+                    ops.Add(atras);
+                    FabricaUIArcade.NavegacionVertical(ops.ToArray());
+                    Seleccionar(ops[0] as Button);
+                }
+                break;
+
+            case Pantalla.ElegirPiso:
+                titulo.text = "CREAR PARTIDA  ·  " + jugadoresElegidos + " JUGADORES";
                 subtitulo.text = "¿EN QUÉ PISO JUEGAN?";
                 estado.text = "";
                 List<Selectable> pisos = new List<Selectable>();
@@ -138,26 +187,42 @@ public class LobbyRed : MonoBehaviour
                 if (NavegadorEscenas.Disponible(Escenas.ParaPiso(0)))
                     pisos.Add(Boton("SUPERVIVENCIA · EL GRAN HALL", kit.botonRojo, new Vector2(0f, 290f - pisos.Count * 76f), new Vector2(900f, 68f),
                         () => ElegirDificultadY(0, true), 30));
-                Button atras = Boton("VOLVER", kit.botonRojo, new Vector2(0f, 290f - pisos.Count * 76f - 14f), new Vector2(420f, 72f), () => IrA(Pantalla.Inicio), 30, kit.iconoCasa);
-                pisos.Add(atras);
+                Button atrasP = Boton("VOLVER", kit.botonRojo, new Vector2(0f, 290f - pisos.Count * 76f - 14f), new Vector2(420f, 72f), () => IrA(Pantalla.ElegirJugadores), 30, kit.iconoCasa);
+                pisos.Add(atrasP);
                 FabricaUIArcade.NavegacionVertical(pisos.ToArray());
                 Seleccionar(pisos[0] as Button);
                 break;
 
-            case Pantalla.Esperando:
-                titulo.text = "ESPERANDO A TU COMPAÑERO";
-                subtitulo.text = NombresPisos[Mathf.Clamp(RedJuego.PisoElegido, 0, NombresPisos.Length - 1)];
-                Text ip = FabricaUIArcade.CrearTexto(contenido, "Ip", "TU IP:  " + RedJuego.IpLocal(), 64, PaletaArcade.Crema);
-                FabricaUIArcade.Centrar(ip.rectTransform, new Vector2(0f, 120f), new Vector2(1600f, 90f));
+            case Pantalla.Esperando:   // anfitrión
+            {
+                titulo.text = "ESPERANDO JUGADORES";
+                subtitulo.text = pisoTexto;
+                Text ip = FabricaUIArcade.CrearTexto(contenido, "Ip", "TU IP:  " + RedJuego.IpLocal(), 54, PaletaArcade.Crema);
+                FabricaUIArcade.Centrar(ip.rectTransform, new Vector2(0f, 250f), new Vector2(1600f, 80f));
+                CrearFilasSala(new Vector2(0f, 150f));
                 Text ayuda = FabricaUIArcade.CrearTexto(contenido, "Ayuda",
-                    "Tu compañero entra a MULTIJUGADOR → UNIRSE. Si no ve la partida, que escriba esta IP.\n" +
-                    "En Windows, si aparece el aviso del Firewall, pulsa \"Permitir acceso\".", 26, PaletaArcade.Crema, TextAnchor.MiddleCenter, 3f, 0f, true);
-                FabricaUIArcade.Centrar(ayuda.rectTransform, new Vector2(0f, 20f), new Vector2(1600f, 100f));
+                    "Tus compañeros entran a MULTIJUGADOR → UNIRSE. Si no ven la partida, que escriban esta IP.\n" +
+                    "En Windows, si aparece el aviso del Firewall, pulsa \"Permitir acceso\".", 24, PaletaArcade.Crema, TextAnchor.MiddleCenter, 3f, 0f, true);
+                FabricaUIArcade.Centrar(ayuda.rectTransform, new Vector2(0f, -150f), new Vector2(1600f, 90f));
                 ayuda.horizontalOverflow = HorizontalWrapMode.Wrap;
-                Button cancelar = Boton("CANCELAR", kit.botonRojo, new Vector2(0f, -170f), new Vector2(460f, 96f), () => { RedJuego.Salir(); IrA(Pantalla.Inicio); }, 36, kit.iconoCasa);
+                Button cancelar = Boton("CANCELAR", kit.botonRojo, new Vector2(0f, -260f), new Vector2(460f, 90f), () => { RedJuego.Salir("El anfitrión cerró la partida."); IrA(Pantalla.Inicio); }, 34, kit.iconoCasa);
                 Seleccionar(cancelar);
-                estado.text = "Esperando...";
+                estado.text = "La partida empieza cuando la sala esté llena.";
+                RefrescarSala();
                 break;
+            }
+
+            case Pantalla.EnSala:   // invitado
+            {
+                titulo.text = "EN LA SALA";
+                subtitulo.text = pisoTexto;
+                CrearFilasSala(new Vector2(0f, 200f));
+                Button salir = Boton("SALIR", kit.botonRojo, new Vector2(0f, -220f), new Vector2(420f, 90f), () => { RedJuego.Salir("Un compañero salió de la sala."); IrA(Pantalla.Inicio); }, 34, kit.iconoCasa);
+                Seleccionar(salir);
+                estado.text = "Esperando a que se llene la sala...";
+                RefrescarSala();
+                break;
+            }
 
             case Pantalla.Unirse:
                 titulo.text = "UNIRSE A UNA PARTIDA";
@@ -173,16 +238,68 @@ public class LobbyRed : MonoBehaviour
                 break;
 
             case Pantalla.Eligiendo:
-                titulo.text = "¡CONECTADOS!";
-                subtitulo.text = nombreCompanero;
+                titulo.text = "¡SALA COMPLETA!";
+                subtitulo.text = RedJuego.JugadoresPresentes + " JUGADORES  ·  " + pisoTexto;
                 estado.text = "";
                 break;
 
             case Pantalla.Cuenta:
                 titulo.text = "¡A REPARAR JUNTOS!";
-                subtitulo.text = NombresPisos[Mathf.Clamp(RedJuego.PisoElegido, 0, NombresPisos.Length - 1)];
+                subtitulo.text = pisoTexto;
                 break;
         }
+    }
+
+    // ------------------------------------------------------------ sala (n de N)
+    private void CrearFilasSala(Vector2 arriba)
+    {
+        filasSala = new Text[RedJuego.MaxJugadores];
+        for (int i = 0; i < RedJuego.MaxJugadores; i++)
+        {
+            Text t = FabricaUIArcade.CrearTexto(contenido, "Jugador" + (i + 1), "", 40, PaletaArcade.Crema, TextAnchor.MiddleCenter, 3f, 0f, true);
+            FabricaUIArcade.Centrar(t.rectTransform, arriba + new Vector2(0f, -i * 58f), new Vector2(1300f, 56f));
+            filasSala[i] = t;
+        }
+    }
+
+    private static readonly Color[] ColoresJugador =
+    {
+        new Color(1f, 0.85f, 0.25f), new Color(0.4f, 0.85f, 1f), new Color(0.5f, 1f, 0.55f), new Color(1f, 0.55f, 0.85f)
+    };
+
+    /// <summary>Color de cada jugador (1 amarillo, 2 celeste, 3 verde, 4 rosado): el mismo de su etiqueta en el juego.</summary>
+    public static Color ColorJugador(int i) { return ColoresJugador[Mathf.Clamp(i, 0, ColoresJugador.Length - 1)]; }
+
+    private void RefrescarSala()
+    {
+        int esperados = RedJuego.JugadoresEsperados;
+        int presentes = RedJuego.JugadoresPresentes;
+        if (pantalla == Pantalla.Esperando || pantalla == Pantalla.EnSala)
+            titulo.text = (pantalla == Pantalla.Esperando ? "ESPERANDO JUGADORES  " : "EN LA SALA  ") + presentes + "/" + esperados;
+        if (filasSala == null) return;
+        for (int i = 0; i < filasSala.Length; i++)
+        {
+            Text t = filasSala[i];
+            if (t == null) continue;
+            if (i >= esperados) { t.text = ""; continue; }
+            bool esta = RedJuego.Presente(i);
+            string nombre = esta ? (string.IsNullOrEmpty(RedJuego.NombresJugadores[i]) ? "JUGADOR " + (i + 1) : RedJuego.NombresJugadores[i]) : "· esperando ·";
+            string yo = (RedJuego.EsAnfitrion ? i == 0 : i == RedJuego.MiIndice) ? "  (TÚ)" : "";
+            t.text = "JUGADOR " + (i + 1) + ":  " + nombre + yo;
+            t.color = esta ? ColorJugador(i) : new Color(1f, 1f, 1f, 0.35f);
+        }
+    }
+
+    /// <summary>Anfitrión: manda a todos cómo está la sala.</summary>
+    private void EnviarSala()
+    {
+        RedJuego.Enviar(MsgRed.Sala, w =>
+        {
+            w.Write((byte)RedJuego.JugadoresEsperados);
+            w.Write((byte)RedJuego.MascaraPresentes);
+            for (int i = 0; i < RedJuego.MaxJugadores; i++) w.Write(RedJuego.NombresJugadores[i] ?? "");
+        });
+        RefrescarSala();
     }
 
     private void CrearCampoIp()
@@ -218,20 +335,20 @@ public class LobbyRed : MonoBehaviour
     }
 
     // ------------------------------------------------------------ acciones
-    /// <summary>Quien crea la partida elige la dificultad (vale para los dos).</summary>
+    /// <summary>Quien crea la partida elige la dificultad (vale para todos).</summary>
     private void ElegirDificultadY(int piso, bool supervivencia)
     {
         SelectorDificultad.Mostrar(() =>
         {
             RedJuego.SupervivenciaElegida = supervivencia;
+            pisoTexto = (supervivencia ? "SUPERVIVENCIA · EL GRAN HALL" : NombresPisos[Mathf.Clamp(piso, 0, NombresPisos.Length - 1)]) + "  ·  " + Dificultad.NombreActual;
             Crear(piso);
-            if (pantalla == Pantalla.Esperando) subtitulo.text += "  ·  " + Dificultad.NombreActual + (supervivencia ? "  ·  SUPERVIVENCIA" : "");
-        }, null, "La eligen los dos jugadores: tú la decides");
+        }, null, "La eligen todos los jugadores: tú la decides");
     }
 
     private void Crear(int piso)
     {
-        if (!RedJuego.CrearPartida(piso))
+        if (!RedJuego.CrearPartida(piso, jugadoresElegidos))
         {
             IrA(Pantalla.Inicio);
             estado.text = RedJuego.UltimoMensaje;
@@ -268,43 +385,95 @@ public class LobbyRed : MonoBehaviour
             case MsgRed.Conectado:
                 break;
 
-            case MsgRed.Hola:   // anfitrión
+            case MsgRed.Hola:   // anfitrión: entró un invitado
             {
+                int quien = RedJuego.Remitente;
                 string firma = r.ReadString();
-                nombreCompanero = r.ReadString();
+                string nombre = r.ReadString();
                 if (!firma.StartsWith("REPARALOFRANZ"))
                 {
-                    RedJuego.Salir("Versión distinta del juego.");
-                    IrA(Pantalla.Inicio);
+                    RedJuego.Expulsar(quien, "Versión distinta del juego.");
                     return;
                 }
-                RedJuego.Enviar(MsgRed.Bienvenida, w => { w.Write((SystemInfo.deviceName ?? "ANFITRION").ToUpperInvariant()); w.Write(RedJuego.PisoElegido); });
-                EmpezarSeleccion();
+                if (pantalla != Pantalla.Esperando || RedJuego.JugadoresPresentes >= RedJuego.JugadoresEsperados)
+                {
+                    RedJuego.Expulsar(quien, "La partida ya está llena.");
+                    return;
+                }
+                RedJuego.RegistrarInvitado(quien, nombre);
+                RedJuego.EnviarA(quien, MsgRed.Bienvenida, w =>
+                {
+                    w.Write(RedJuego.NombresJugadores[0] ?? "ANFITRION");
+                    w.Write(RedJuego.PisoElegido);
+                    w.Write((byte)Temporada.Actual);   // el invitado se ambienta igual que quien creó la partida
+                    w.Write((byte)quien);              // su número de jugador
+                    w.Write((byte)RedJuego.JugadoresEsperados);
+                    w.Write(pisoTexto ?? "");
+                });
+                GestorAudio.Reproducir(SndExtra.RedConectado);
+                EnviarSala();
+                estado.text = (string.IsNullOrEmpty(nombre) ? "Un compañero" : nombre) + " entró a la sala.";
+                estado.color = PaletaArcade.Amarillo;
+                if (RedJuego.JugadoresPresentes >= RedJuego.JugadoresEsperados)
+                {
+                    RedJuego.Enviar(MsgRed.EmpezarEleccion);
+                    EmpezarSeleccion();
+                }
                 break;
             }
 
-            case MsgRed.Bienvenida:   // invitado
-                nombreCompanero = r.ReadString();
+            case MsgRed.Bienvenida:   // invitado: entró a la sala
+            {
+                RedJuego.NombresJugadores[0] = r.ReadString();
                 RedJuego.PisoElegido = r.ReadInt32();
+                if (r.BaseStream.Position < r.BaseStream.Length) AdoptarTemporada((TemaTemporada)Mathf.Clamp(r.ReadByte(), 0, 2));
+                if (r.BaseStream.Position < r.BaseStream.Length) RedJuego.FijarMiIndice(r.ReadByte());
+                if (r.BaseStream.Position < r.BaseStream.Length) RedJuego.JugadoresEsperados = Mathf.Clamp(r.ReadByte(), 2, RedJuego.MaxJugadores);
+                pisoTexto = r.BaseStream.Position < r.BaseStream.Length ? r.ReadString() : NombresPisos[Mathf.Clamp(RedJuego.PisoElegido, 0, NombresPisos.Length - 1)];
+                GestorAudio.Reproducir(SndExtra.RedConectado);
+                RedJuego.DejarDeBuscar();
+                IrA(Pantalla.EnSala);
+                break;
+            }
+
+            case MsgRed.Sala:   // invitado: cómo está la sala
+            {
+                RedJuego.JugadoresEsperados = Mathf.Clamp(r.ReadByte(), 2, RedJuego.MaxJugadores);
+                RedJuego.MascaraPresentes = r.ReadByte() | 1;
+                for (int i = 0; i < RedJuego.MaxJugadores; i++) RedJuego.NombresJugadores[i] = r.ReadString();
+                if (pantalla == Pantalla.Eligiendo && RedJuego.JugadoresPresentes < RedJuego.JugadoresEsperados)
+                {
+                    // Alguien se fue mientras elegían: se vuelve a esperar.
+                    SelectorPersonaje.CerrarAbierto();
+                    for (int i = 0; i < RedJuego.MaxJugadores; i++) RedJuego.PersonajesRed[i] = -1;
+                    IrA(Pantalla.EnSala);
+                    estado.text = "Un compañero salió. Esperando a que se llene la sala otra vez...";
+                    estado.color = new Color(1f, 0.6f, 0.4f);
+                }
+                RefrescarSala();
+                break;
+            }
+
+            case MsgRed.EmpezarEleccion:   // invitado
                 EmpezarSeleccion();
                 break;
 
-            case MsgRed.Elegir:   // anfitrión: el invitado eligió
+            case MsgRed.Elegir:   // anfitrión: un invitado eligió
             {
+                int quien = RedJuego.Remitente;
                 int idx = r.ReadInt32();
-                if (idx == RedJuego.PersonajeAnfitrion || idx < 0 || idx >= Personajes.Elegibles.Length)
+                if (idx < 0 || idx >= Personajes.Elegibles.Length || OcupadoPorOtro(idx, quien))
                 {
-                    RedJuego.Enviar(MsgRed.Rechazo, w => w.Write("¡Ese personaje ya es de tu compañero! Elige otro."));
+                    RedJuego.EnviarA(quien, MsgRed.Rechazo, w => w.Write("¡Ese personaje ya lo eligió un compañero! Elige otro."));
                     return;
                 }
-                RedJuego.PersonajeInvitado = idx;
+                if (quien > 0 && quien < RedJuego.MaxJugadores) RedJuego.PersonajesRed[quien] = idx;
                 EnviarSeleccion();
                 break;
             }
 
             case MsgRed.Seleccion:   // invitado
-                RedJuego.PersonajeAnfitrion = r.ReadInt32();
-                RedJuego.PersonajeInvitado = r.ReadInt32();
+                for (int i = 0; i < RedJuego.MaxJugadores; i++) RedJuego.PersonajesRed[i] = r.ReadInt32();
                 ActualizarEstadoSeleccion();
                 break;
 
@@ -319,26 +488,48 @@ public class LobbyRed : MonoBehaviour
         }
     }
 
+    /// <summary>¿Algún otro jugador presente ya eligió ese personaje?</summary>
+    private static bool OcupadoPorOtro(int idx, int yo)
+    {
+        for (int i = 0; i < RedJuego.MaxJugadores; i++)
+            if (i != yo && RedJuego.Presente(i) && RedJuego.PersonajesRed[i] == idx) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Invitado: toma la ambientación de quien creó la partida (si el anfitrión está en Halloween y tú en Navidad, los dos
+    /// ven Halloween), con un aviso si es distinta de la tuya. Al terminar la sesión vuelve la tuya.
+    /// </summary>
+    private static void AdoptarTemporada(TemaTemporada delAnfitrion)
+    {
+        TemaTemporada propia = Temporada.Actual;
+        Temporada.FijarRemoto(delAnfitrion);
+        if (propia != delAnfitrion)
+            AvisoRed.Mostrar("AMBIENTACIÓN DE LA PARTIDA: " + Temporada.Nombre(delAnfitrion), 2.5f);
+    }
+
     private void EmpezarSeleccion()
     {
         GestorAudio.Reproducir(SndExtra.RedConectado);
         RedJuego.DejarDeBuscar();
         IrA(Pantalla.Eligiendo);
-        RedJuego.PersonajeAnfitrion = RedJuego.PersonajeInvitado = -1;
-        SelectorPersonaje.Ocupado = i => RedJuego.EsAnfitrion ? i == RedJuego.PersonajeInvitado : i == RedJuego.PersonajeAnfitrion;
+        for (int i = 0; i < RedJuego.MaxJugadores; i++) RedJuego.PersonajesRed[i] = -1;
+        int yo = RedJuego.EsAnfitrion ? 0 : RedJuego.MiIndice;
+        SelectorPersonaje.Ocupado = i => OcupadoPorOtro(i, yo);
         SelectorPersonaje.Estado = "";
         SelectorPersonaje.MostrarMulti(AlElegirPropio, () =>
         {
-            RedJuego.Salir("Tu compañero salió de la elección de personajes.");
+            RedJuego.Salir("Un compañero salió de la elección de personajes.");
             IrA(Pantalla.Inicio);
         });
+        ActualizarEstadoSeleccion();
     }
 
     private void AlElegirPropio(int idx)
     {
         if (RedJuego.EsAnfitrion)
         {
-            if (idx == RedJuego.PersonajeInvitado) { SelectorPersonaje.Desbloquear("¡Ese ya es de tu compañero! Elige otro."); return; }
+            if (OcupadoPorOtro(idx, 0)) { SelectorPersonaje.Desbloquear("¡Ese ya lo eligió un compañero! Elige otro."); return; }
             RedJuego.PersonajeAnfitrion = idx;
             EnviarSeleccion();
         }
@@ -350,9 +541,17 @@ public class LobbyRed : MonoBehaviour
 
     private void EnviarSeleccion()
     {
-        RedJuego.Enviar(MsgRed.Seleccion, w => { w.Write(RedJuego.PersonajeAnfitrion); w.Write(RedJuego.PersonajeInvitado); });
+        RedJuego.Enviar(MsgRed.Seleccion, w => { for (int i = 0; i < RedJuego.MaxJugadores; i++) w.Write(RedJuego.PersonajesRed[i]); });
         ActualizarEstadoSeleccion();
-        if (RedJuego.PersonajeAnfitrion >= 0 && RedJuego.PersonajeInvitado >= 0 && RedJuego.PersonajeAnfitrion != RedJuego.PersonajeInvitado)
+        // ¿Todos los presentes eligieron (y la sala está llena)?
+        int listos = 0, presentes = 0;
+        for (int i = 0; i < RedJuego.MaxJugadores; i++)
+        {
+            if (!RedJuego.Presente(i)) continue;
+            presentes++;
+            if (RedJuego.PersonajesRed[i] >= 0) listos++;
+        }
+        if (presentes >= RedJuego.JugadoresEsperados && listos == presentes)
         {
             RedJuego.Enviar(MsgRed.IniciarCuenta);
             EmpezarCuenta();
@@ -361,14 +560,23 @@ public class LobbyRed : MonoBehaviour
 
     private void ActualizarEstadoSeleccion()
     {
-        int otro = RedJuego.EsAnfitrion ? RedJuego.PersonajeInvitado : RedJuego.PersonajeAnfitrion;
-        int propio = RedJuego.EsAnfitrion ? RedJuego.PersonajeAnfitrion : RedJuego.PersonajeInvitado;
-        string s = "";
-        if (otro >= 0 && otro < Personajes.Elegibles.Length)
-            s = "TU COMPAÑERO ELIGIÓ A " + Personajes.Elegibles[otro].nombre.ToUpperInvariant() + " (" + Personajes.Elegibles[otro].carrera + ")";
-        else s = "TU COMPAÑERO TODAVÍA ESTÁ ELIGIENDO...";
-        if (propio >= 0 && otro < 0) s = "¡LISTO! ESPERANDO A TU COMPAÑERO...";
-        SelectorPersonaje.Estado = s;
+        int yo = RedJuego.EsAnfitrion ? 0 : RedJuego.MiIndice;
+        int listos = 0, presentes = 0;
+        System.Text.StringBuilder s = new System.Text.StringBuilder();
+        for (int i = 0; i < RedJuego.MaxJugadores; i++)
+        {
+            if (!RedJuego.Presente(i)) continue;
+            presentes++;
+            int p = RedJuego.PersonajesRed[i];
+            if (p >= 0) listos++;
+            if (i == yo || p < 0 || p >= Personajes.Elegibles.Length) continue;
+            if (s.Length > 0) s.Append("  ·  ");
+            s.Append("J").Append(i + 1).Append(": ").Append(Personajes.Elegibles[p].nombre.ToUpperInvariant());
+        }
+        bool propioListo = RedJuego.PersonajesRed[Mathf.Clamp(yo, 0, RedJuego.MaxJugadores - 1)] >= 0;
+        string cabeza = "LISTOS " + listos + "/" + presentes;
+        if (propioListo && listos < presentes) cabeza = "¡LISTO! ESPERANDO A LOS DEMÁS (" + listos + "/" + presentes + ")";
+        SelectorPersonaje.Estado = s.Length > 0 ? cabeza + "  —  " + s : cabeza;
     }
 
     private void EmpezarCuenta()
@@ -392,10 +600,11 @@ public class LobbyRed : MonoBehaviour
                 contenido.anchoredPosition = new Vector2(pc.x, Mathf.Lerp(pc.y, alto, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime)));
             else if (pc.y != alto) contenido.anchoredPosition = new Vector2(pc.x, alto);
         }
-        if (pantalla == Pantalla.Esperando && !string.IsNullOrEmpty(RedJuego.UltimoMensaje) && RedJuego.Rol == RolRed.Ninguno)
+        if ((pantalla == Pantalla.Esperando || pantalla == Pantalla.EnSala) && !string.IsNullOrEmpty(RedJuego.UltimoMensaje) && RedJuego.Rol == RolRed.Ninguno)
         {
             IrA(Pantalla.Inicio);
             estado.text = RedJuego.UltimoMensaje;
+            estado.color = new Color(1f, 0.45f, 0.4f);
         }
 
         if (pantalla == Pantalla.Cuenta)
@@ -427,6 +636,8 @@ public class LobbyRed : MonoBehaviour
         if (k != null && k.escapeKey.wasPressedThisFrame && !SelectorPersonaje.Abierto && !SelectorDificultad.Abierto && pantalla != Pantalla.Cuenta)
         {
             if (pantalla == Pantalla.Inicio) Cerrar();
+            else if (pantalla == Pantalla.ElegirPiso) IrA(Pantalla.ElegirJugadores);
+            else if (pantalla == Pantalla.ElegirJugadores) IrA(Pantalla.Inicio);
             else { RedJuego.Salir(); IrA(Pantalla.Inicio); }
         }
     }
@@ -442,7 +653,7 @@ public class LobbyRed : MonoBehaviour
         // el toque se perdía porque el botón desaparecía mientras lo apretabas).
         System.Text.StringBuilder firma = new System.Text.StringBuilder();
         foreach (RedJuego.PartidaEncontrada p in RedJuego.Encontradas.Values)
-            if (Time.unscaledTime - p.vista <= 6f) firma.Append(p.ip).Append('|').Append(p.nombre).Append('|').Append(p.piso).Append(';');
+            if (Time.unscaledTime - p.vista <= 6f) firma.Append(p.ip).Append('|').Append(p.nombre).Append('|').Append(p.piso).Append('|').Append(p.enSala).Append('/').Append(p.esperados).Append(';');
         string firmaLista = firma.ToString();
         bool igual = firmaLista == firmaListaAnterior && botonesPartidas.Count > 0;
         firmaListaAnterior = firmaLista;
@@ -457,7 +668,7 @@ public class LobbyRed : MonoBehaviour
             if (igual) break;
             if (Time.unscaledTime - p.vista > 6f) continue;
             string ip = p.ip;
-            string texto = p.nombre + "  ·  " + NombresPisos[Mathf.Clamp(p.piso, 0, NombresPisos.Length - 1)];
+            string texto = p.nombre + "  ·  " + NombresPisos[Mathf.Clamp(p.piso, 0, NombresPisos.Length - 1)] + "  ·  " + p.enSala + "/" + p.esperados;
             Button b = FabricaUIArcade.CrearBoton(listaPartidas, "Partida_" + ip, texto, kit.botonAzul, new Vector2(1000f, 80f), 28, kit.iconoJugar, kit);
             FabricaUIArcade.Centrar((RectTransform)b.transform, new Vector2(0f, 110f - n * 92f), new Vector2(1000f, 80f));
             b.onClick.AddListener(() => Unirse(ip));
@@ -470,6 +681,6 @@ public class LobbyRed : MonoBehaviour
             estado.text = RedJuego.UltimoMensaje;
             estado.color = new Color(1f, 0.45f, 0.4f);
         }
-        else estado.text = n == 0 ? "Buscando partidas... (también puedes escribir la IP)" : "Elige la partida de tu compañero.";
+        else estado.text = n == 0 ? "Buscando partidas... (también puedes escribir la IP)" : "Elige la partida a la que quieres entrar.";
     }
 }
