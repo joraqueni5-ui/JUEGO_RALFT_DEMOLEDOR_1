@@ -43,7 +43,7 @@ MonoBehaviour:
 
     #oo____#:::::::::::::A
 
-    #######::::?::########
+    ########:::?::########
 
     V:::::::::::::#,RRR,,#
 
@@ -1379,23 +1379,28 @@ MonoBehaviour:
     area: SERVICIOS ESTUDIANTILES
     texto: "Aqu\xED haces tr\xE1mites y consultas sobre tu vida universitaria."
     consejo: 'Consejo: ten a mano tu carnet universitario.'
-  datosReserva:
-  - nombre: "AUDITORIO"
-    posicion: {x: 0, y: 0}
-    area: "AUDITORIO"
-    texto: "Aquí se hacen conferencias, charlas y actos de la universidad."
-    consejo: "Consejo: revisa los avisos para no perderte los eventos."
-  - nombre: "LOBBY"
-    posicion: {x: 0, y: 0}
-    area: "LOBBY"
-    texto: "El lobby conecta la entrada con las escaleras y el ascensor."
-    consejo: "Consejo: fíjate en los carteles: te indican cada área."
   puntosPorInfo: 20
   duracionTextoInfo: 3.5
   radioInfo: 0.8
-  segundosPanelDato: 6
-  distanciaOcultarPanelDato: 1.5
-  caracteresPorSegundoDato: 60
+  segundosBaseDato: 4
+  segundosPorCaracterDato: 0.06
+  minimoSegundosDato: 8
+  maximoSegundosDato: 14
+  distanciaMantenerPanelDato: 1.5
+  distanciaCerrarPanelDato: 2
+  esperaCerrarPanelDato: 1.5
+  opacidadPanelTapando: 0.45
+  datosReserva:
+  - nombre: AUDITORIO
+    posicion: {x: 0, y: 0}
+    area: AUDITORIO
+    texto: "Aqu\xED se hacen conferencias, charlas y actos de la universidad."
+    consejo: 'Consejo: revisa los avisos para no perderte los eventos.'
+  - nombre: LOBBY
+    posicion: {x: 0, y: 0}
+    area: LOBBY
+    texto: El lobby conecta la entrada con las escaleras y el ascensor.
+    consejo: "Consejo: f\xEDjate en los carteles: te indican cada \xE1rea."
   colorPestanaDato: {r: 0, g: 0, b: 0, a: 0}
   destrozoMaximoEstrella: 0.3
   limiteDerrumbe: 0.75
