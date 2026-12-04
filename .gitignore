@@ -116,8 +116,6 @@ InitTestScene*.unity*
 # Artefactos de las herramientas (capturas y logs de verificacion)
 Tools/out/
 
-# El APK del juego se publica junto al proyecto
-!/[Ee]jecutable android/*.apk
 
 # Archivos de recuperación y exportaciones locales (no van al repositorio)
 /Assets/_Recovery/
@@ -127,3 +125,14 @@ Tools/out/
 # Salidas regenerables de las herramientas de arte
 Tools/sprites_out/
 __pycache__/
+*.pyc
+
+# Ejecutables, documentación y herramientas: no van en este repositorio.
+# El .exe (en .zip) y el APK se publican en https://github.com/crlale775/ejecutables-demoledor
+*.exe
+/[Ee]jecutable*/
+/[Ee]xportado/
+/[Ee]xportado.rar
+/[Dd]ocumentacion/
+/[Hh]erramientas/
+/[Tt]ools/
