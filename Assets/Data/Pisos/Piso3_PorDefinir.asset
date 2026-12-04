@@ -41,7 +41,7 @@ MonoBehaviour:
 
     #BBB..#...#::#?..#__#::#
 
-    #UUU.u#UU.#::#UUU#W_#::#
+    #UUU.u#UU.#::#UU.#W_#::#
 
     #uuu..#uu.#J:#uu.#ww#::#
 
@@ -687,9 +687,9 @@ MonoBehaviour:
     colorProvisional: {r: 0, g: 0, b: 0, a: 0}
   - nombre: Fila de pupitres
     laboratorio: 0
-    tamanoBaldosas: {x: 3, y: 1}
+    tamanoBaldosas: {x: 2, y: 1}
     sprites:
-    - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
+    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
     - {fileID: 0}
     - {fileID: 0}
     colorProvisional: {r: 0, g: 0, b: 0, a: 0}
@@ -1023,23 +1023,28 @@ MonoBehaviour:
     area: AULA 309
     texto: Al terminar la clase, deja el aula ordenada para el siguiente grupo.
     consejo: "Consejo: apaga el proyector si eres el \xFAltimo en salir."
-  datosReserva:
-  - nombre: "AULA 305"
-    posicion: {x: 0, y: 0}
-    area: "AULA 305"
-    texto: "Cada aula tiene pupitres, pizarra y proyector."
-    consejo: "Consejo: cuida los pupitres: los usan muchos grupos."
-  - nombre: "ESCALERAS"
-    posicion: {x: 0, y: 0}
-    area: "ESCALERAS"
-    texto: "Las escaleras conectan todos los pisos de la universidad."
-    consejo: "Consejo: en horas punta son más rápidas que el ascensor."
   puntosPorInfo: 20
   duracionTextoInfo: 3.5
   radioInfo: 0.8
-  segundosPanelDato: 6
-  distanciaOcultarPanelDato: 1.5
-  caracteresPorSegundoDato: 60
+  segundosBaseDato: 4
+  segundosPorCaracterDato: 0.06
+  minimoSegundosDato: 8
+  maximoSegundosDato: 14
+  distanciaMantenerPanelDato: 1.5
+  distanciaCerrarPanelDato: 2
+  esperaCerrarPanelDato: 1.5
+  opacidadPanelTapando: 0.45
+  datosReserva:
+  - nombre: AULA 305
+    posicion: {x: 0, y: 0}
+    area: AULA 305
+    texto: Cada aula tiene pupitres, pizarra y proyector.
+    consejo: 'Consejo: cuida los pupitres: los usan muchos grupos.'
+  - nombre: ESCALERAS
+    posicion: {x: 0, y: 0}
+    area: ESCALERAS
+    texto: Las escaleras conectan todos los pisos de la universidad.
+    consejo: "Consejo: en horas punta son m\xE1s r\xE1pidas que el ascensor."
   colorPestanaDato: {r: 0, g: 0, b: 0, a: 0}
   destrozoMaximoEstrella: 0.3
   limiteDerrumbe: 0.65

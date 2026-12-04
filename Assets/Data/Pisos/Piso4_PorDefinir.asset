@@ -23,27 +23,27 @@ MonoBehaviour:
   tamanoMapa: {x: 24, y: 13}
   mapa: '########################
 
-    #BBB?#ggg.#gg.#gg.#ggg.#
+    #BBB?..#ggg...#BBB....g#
 
-    #UUU.#UUU.#UU.#UU.#UUU.#
+    #UUU...#UU.UU.#UUU.UUU.#
 
-    #uu..#uu..#u..#u..#uu..#
+    #uuu...#uu.uu.#uuu.uuu.#
 
-    ###//###//##//##//###//#
+    ####//####/##/####/###/#
 
-    #gg.N#:k:::::::::::::k:#
+    #gg.N::k::::::::::::k::#
 
-    #UU../::::::::?::::::::#
+    #....:::::::::?::::::::#
 
-    #uu.P/:::::::::::::Q:::#
+    #...P::::::::::::::Q:::#
 
-    ####//##//#::##//#//#::#
+    ###/##/####::##//##/#::#
 
-    #BBB..#...#::#?..#__#::#
+    #......BBB#::#?..#__#::#
 
-    #UUU.u#UU.#::#UUU#W_#::#
+    #UU.UU....#J:#UU.#W_#::#
 
-    #uuu..#uu.#J:#uu.#ww#::#
+    #uu.uu.uuu#::#uu.#ww#::#
 
     ###########AA########VV#'
   leyenda:
@@ -613,54 +613,6 @@ MonoBehaviour:
     - {fileID: 0}
     - {fileID: 0}
     colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 3, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 3, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 2, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 2, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 3, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
-  - nombre: Fila de pupitres
-    laboratorio: 0
-    tamanoBaldosas: {x: 2, y: 1}
-    sprites:
-    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
-    - {fileID: 0}
-    - {fileID: 0}
-    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
   - nombre: Pizarra del aula
     laboratorio: 0
     tamanoBaldosas: {x: 3, y: 1}
@@ -687,9 +639,57 @@ MonoBehaviour:
     colorProvisional: {r: 0, g: 0, b: 0, a: 0}
   - nombre: Fila de pupitres
     laboratorio: 0
+    tamanoBaldosas: {x: 2, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Fila de pupitres
+    laboratorio: 0
     tamanoBaldosas: {x: 3, y: 1}
     sprites:
     - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Fila de pupitres
+    laboratorio: 0
+    tamanoBaldosas: {x: 3, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: 18c3da6bdfd9f644c89760eba2ec4d5c, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Pizarra del aula
+    laboratorio: 0
+    tamanoBaldosas: {x: 3, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: 915112c0b20deca4789e48fec24980f2, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Fila de pupitres
+    laboratorio: 0
+    tamanoBaldosas: {x: 2, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Fila de pupitres
+    laboratorio: 0
+    tamanoBaldosas: {x: 2, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
+    - {fileID: 0}
+    - {fileID: 0}
+    colorProvisional: {r: 0, g: 0, b: 0, a: 0}
+  - nombre: Fila de pupitres
+    laboratorio: 0
+    tamanoBaldosas: {x: 2, y: 1}
+    sprites:
+    - {fileID: 21300000, guid: ea35f5697b1294a4d8149b56afdc1c50, type: 3}
     - {fileID: 0}
     - {fileID: 0}
     colorProvisional: {r: 0, g: 0, b: 0, a: 0}
@@ -1023,23 +1023,28 @@ MonoBehaviour:
     area: AULA 409
     texto: "Si tienes dudas, ac\xE9rcate al docente al final de la clase."
     consejo: 'Consejo: anota tus preguntas durante la clase para no olvidarlas.'
-  datosReserva:
-  - nombre: "AULA 405"
-    posicion: {x: 0, y: 0}
-    area: "AULA 405"
-    texto: "En estas aulas también se dan exámenes y prácticas escritas."
-    consejo: "Consejo: lleva siempre lápiz, borrador y calculadora."
-  - nombre: "BAÑOS"
-    posicion: {x: 0, y: 0}
-    area: "BAÑOS"
-    texto: "Hay baños en este piso, al lado del pasillo."
-    consejo: "Consejo: ayuda a mantenerlos limpios."
   puntosPorInfo: 20
   duracionTextoInfo: 3.5
   radioInfo: 0.8
-  segundosPanelDato: 6
-  distanciaOcultarPanelDato: 1.5
-  caracteresPorSegundoDato: 60
+  segundosBaseDato: 4
+  segundosPorCaracterDato: 0.06
+  minimoSegundosDato: 8
+  maximoSegundosDato: 14
+  distanciaMantenerPanelDato: 1.5
+  distanciaCerrarPanelDato: 2
+  esperaCerrarPanelDato: 1.5
+  opacidadPanelTapando: 0.45
+  datosReserva:
+  - nombre: AULA 405
+    posicion: {x: 0, y: 0}
+    area: AULA 405
+    texto: "En estas aulas tambi\xE9n se dan ex\xE1menes y pr\xE1cticas escritas."
+    consejo: "Consejo: lleva siempre l\xE1piz, borrador y calculadora."
+  - nombre: "BA\xD1OS"
+    posicion: {x: 0, y: 0}
+    area: "BA\xD1OS"
+    texto: "Hay ba\xF1os en este piso, al lado del pasillo."
+    consejo: 'Consejo: ayuda a mantenerlos limpios.'
   colorPestanaDato: {r: 0, g: 0, b: 0, a: 0}
   destrozoMaximoEstrella: 0.3
   limiteDerrumbe: 0.65

@@ -82,6 +82,7 @@ public class MapaCenital : MonoBehaviour
     {
         tilemaps = GetComponentsInChildren<Tilemap>();
         grid = GetComponentInChildren<Grid>();
+        celdaRapidaLista = false;
         if (grid == null && tilemaps.Length > 0) grid = tilemaps[0].layoutGrid;
 
         if (spawnJugador == null) spawnJugador = BuscarHijo("SpawnJugador");
@@ -168,9 +169,21 @@ public class MapaCenital : MonoBehaviour
         Transform guardado = transform.Find("ParedesDelgadas");
         if (dibujoParedes != null) dibujoParedes.Limpiar();
 
+        // Al jugar SIEMPRE se vuelven a dibujar (paredes con volumen y puertas de madera), aunque la escena del nivel traiga
+        // guardado un dibujo viejo: las escenas de Assets/Scenes/Niveles tenían las paredes delgadas de antes "horneadas" y por
+        // eso el cambio no se veía. Se leen los Tilemaps de la escena, así que se respetan los cambios hechos a mano al mapa.
+        // Todo va en UNA sola textura (un solo sprite): cientos de sprites sueltos costaban llamadas de dibujo en el celular.
+        if (Application.isPlaying)
+        {
+            if (guardado != null) { guardado.gameObject.SetActive(false); Provisional.Eliminar(guardado.gameObject); }
+            dibujoParedes = CrearDibujoParedes(definicion);
+            if (dibujoParedes != null) dibujoParedes.DibujarUnido(transform);
+            return;
+        }
+
         if (paredesGuardadas && guardado != null)
         {
-            // Ya están dibujadas en la escena: solo se ocultan las baldosas de pared (quedan para el collider).
+            // En el editor: ya están dibujadas en la escena; solo se ocultan las baldosas de pared (quedan para el collider).
             foreach (Tilemap tm in tilemaps)
             {
                 if (!EsSolido(tm)) continue;
@@ -195,6 +208,7 @@ public class MapaCenital : MonoBehaviour
         origen = Vector2Int.zero;
         tilemaps = GetComponentsInChildren<Tilemap>();
         grid = GetComponentInChildren<Grid>();
+        celdaRapidaLista = false;
         if (ventanal == null) ventanal = GetComponentInChildren<VentanalCenital>();
         if (ascensor == null) ascensor = GetComponentInChildren<AscensorCenital>();
         DibujoParedes d = CrearDibujoParedes(definicion);
@@ -299,6 +313,133 @@ public class MapaCenital : MonoBehaviour
             }
         }
         limites = new Rect(xMin, yMin, xMax - xMin, yMax - yMin);
+        FiltrarEncerradas();
+    }
+
+    // ------------------------------------------------------------ huecos sin salida
+    // Entre muebles pueden quedar huecos libres a los que no se llega caminando (en el piso 3, detrás de los pupitres).
+    // Si el demoledor lanzaba al jugador ahí (vuela por encima de los muebles) quedaba encerrado. Aquí se buscan las celdas
+    // a las que SÍ se llega caminando desde donde aparece el jugador, con la holgura de su cuerpo, y las demás se quitan
+    // de CentrosTransitables: ningún lanzamiento, potenciador, mini villano ni persona va a parar a un hueco.
+    private const float HolguraCuerpo = 0.3f;
+    private readonly HashSet<Vector2Int> alcanzables = new HashSet<Vector2Int>();
+    private bool hayZonaPrincipal;
+
+    private void FiltrarEncerradas()
+    {
+        alcanzables.Clear();
+        hayZonaPrincipal = false;
+        if (centrosTransitables.Count == 0 || transitable == null) return;
+
+        // Celdas donde cabe el cuerpo (sin muebles encima).
+        bool[,] libre = new bool[ancho, alto];
+        int libres = 0;
+        for (int x = 0; x < ancho; x++)
+            for (int y = 0; y < alto; y++)
+            {
+                if (!transitable[x, y]) continue;
+                Vector2 c = CentroDe(new Vector2Int(origen.x + x, origen.y + y));
+                if (HayObstaculo(c, HolguraCuerpo)) continue;
+                libre[x, y] = true;
+                libres++;
+            }
+        if (libres == 0) return;
+
+        // Semilla: donde aparece el jugador (o la celda libre más cercana).
+        Vector2 referencia = spawnJugador != null ? (Vector2)spawnJugador.position : centrosTransitables[0];
+        Vector2Int semilla = new Vector2Int(-1, -1);
+        float mejor = float.MaxValue;
+        for (int x = 0; x < ancho; x++)
+            for (int y = 0; y < alto; y++)
+            {
+                if (!libre[x, y]) continue;
+                float d = (CentroDe(new Vector2Int(origen.x + x, origen.y + y)) - referencia).sqrMagnitude;
+                if (d < mejor) { mejor = d; semilla = new Vector2Int(x, y); }
+            }
+        if (semilla.x < 0) return;
+
+        // Recorrido (8 direcciones; en diagonal solo si los dos costados están libres).
+        bool[,] visto = new bool[ancho, alto];
+        Queue<Vector2Int> cola = new Queue<Vector2Int>();
+        cola.Enqueue(semilla);
+        visto[semilla.x, semilla.y] = true;
+        int alcanzadas = 0;
+        while (cola.Count > 0)
+        {
+            Vector2Int c = cola.Dequeue();
+            alcanzadas++;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = c.x + dx, ny = c.y + dy;
+                    if (nx < 0 || ny < 0 || nx >= ancho || ny >= alto || visto[nx, ny] || !libre[nx, ny]) continue;
+                    if (dx != 0 && dy != 0 && (!libre[c.x + dx, c.y] || !libre[c.x, c.y + dy])) continue;
+                    visto[nx, ny] = true;
+                    cola.Enqueue(new Vector2Int(nx, ny));
+                }
+        }
+        // Seguro: si la zona principal sale demasiado chica, la prueba no es confiable y no se quita nada.
+        if (alcanzadas < libres * 0.5f)
+        {
+            Debug.LogWarning("[Mapa] Zona principal muy chica (" + alcanzadas + " de " + libres + " celdas): no se filtran huecos.");
+            return;
+        }
+        hayZonaPrincipal = true;
+        int quitadas = 0;
+        centrosTransitables.Clear();
+        for (int x = 0; x < ancho; x++)
+            for (int y = 0; y < alto; y++)
+            {
+                if (!transitable[x, y]) continue;
+                Vector2Int celda = new Vector2Int(origen.x + x, origen.y + y);
+                if (visto[x, y]) { alcanzables.Add(celda); centrosTransitables.Add(CentroDe(celda)); }
+                else quitadas++;
+            }
+        if (quitadas > 0) Debug.Log("[Mapa] " + quitadas + " celdas sin salida (huecos entre muebles) quedan fuera de los destinos.");
+    }
+
+    /// <summary>¿Hay un mueble, objeto o pared (no un personaje) en ese círculo?</summary>
+    private static bool HayObstaculo(Vector2 punto, float radio)
+    {
+        foreach (Collider2D c in ConsultasFisica.Circulo(punto, radio))
+        {
+            if (c == null || c.isTrigger) continue;
+            if (c.GetComponentInParent<JugadorCenital>() != null || c.GetComponentInParent<DemoledorCenital>() != null ||
+                c.GetComponentInParent<EstudianteNPC>() != null || c.GetComponentInParent<PersonaAmbiente>() != null ||
+                c.GetComponentInParent<MiniVillano>() != null) continue;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// True si el punto está en un hueco sin salida (ni en la zona a la que se llega caminando ni pegado a ella).
+    /// Siempre false si no se pudo calcular la zona principal.
+    /// </summary>
+    public bool EnHuecoSinSalida(Vector2 mundo)
+    {
+        if (!hayZonaPrincipal) return false;
+        Vector2Int c = CeldaDe(mundo);
+        if (!EsTransitable(c)) return false;   // dentro de un mueble o una pared: no se decide aquí
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                if (alcanzables.Contains(new Vector2Int(c.x + dx, c.y + dy))) return false;
+        return true;
+    }
+
+    /// <summary>El centro de celda de la zona principal más cercano (para sacar a alguien de un hueco).</summary>
+    public bool CeldaPrincipalCercana(Vector2 mundo, out Vector2 centro)
+    {
+        centro = mundo;
+        float mejor = float.MaxValue;
+        bool hay = false;
+        foreach (Vector2 c in centrosTransitables)
+        {
+            float d = (c - mundo).sqrMagnitude;
+            if (d < mejor) { mejor = d; centro = c; hay = true; }
+        }
+        return hay;
     }
 
     private Tilemap tm0() { return tilemaps[0]; }
@@ -364,8 +505,39 @@ public class MapaCenital : MonoBehaviour
 
     public Vector2Int CeldaDe(Vector2 mundo)
     {
+        // Cálculo directo (miles de veces por cuadro al buscar y suavizar rutas): mismo resultado que Grid.WorldToCell,
+        // sin una llamada al motor en cada consulta. Si la cuadrícula estuviera girada o escalada, se usa la de Unity.
+        if (!celdaRapidaLista) PrepararCeldaRapida();
+        if (celdaRapida)
+            return new Vector2Int(Mathf.FloorToInt((mundo.x - origenGrid.x) / tamCelda.x), Mathf.FloorToInt((mundo.y - origenGrid.y) / tamCelda.y));
         Vector3Int c = grid.WorldToCell(new Vector3(mundo.x, mundo.y, 0f));
         return new Vector2Int(c.x, c.y);
+    }
+
+    private bool celdaRapidaLista, celdaRapida;
+    private Vector2 origenGrid, tamCelda;
+
+    private void PrepararCeldaRapida()
+    {
+        celdaRapidaLista = true;
+        celdaRapida = false;
+        if (grid == null) return;
+        Transform t = grid.transform;
+        if (grid.cellLayout != GridLayout.CellLayout.Rectangle || grid.cellSwizzle != GridLayout.CellSwizzle.XYZ) return;
+        if (grid.cellGap != Vector3.zero || Quaternion.Angle(t.rotation, Quaternion.identity) > 0.001f) return;
+        Vector3 e = t.lossyScale;
+        tamCelda = new Vector2(grid.cellSize.x * e.x, grid.cellSize.y * e.y);
+        if (tamCelda.x <= 0.0001f || tamCelda.y <= 0.0001f) return;
+        origenGrid = t.position;
+        celdaRapida = true;
+        // Se comprueba contra la de Unity en varios puntos; ante cualquier diferencia, se usa siempre la de Unity.
+        for (int i = 0; i < 24; i++)
+        {
+            Vector2 p = origenGrid + new Vector2((i * 7.37f) % 40f - 5f, (i * 3.91f) % 30f - 5f) + new Vector2(0.123f, 0.457f);
+            Vector3Int u = grid.WorldToCell(new Vector3(p.x, p.y, 0f));
+            Vector2Int r = new Vector2Int(Mathf.FloorToInt((p.x - origenGrid.x) / tamCelda.x), Mathf.FloorToInt((p.y - origenGrid.y) / tamCelda.y));
+            if (u.x != r.x || u.y != r.y) { celdaRapida = false; return; }
+        }
     }
 
     public Vector2 CentroDe(Vector2Int celda)
