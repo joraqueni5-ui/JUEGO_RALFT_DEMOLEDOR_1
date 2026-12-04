@@ -65,10 +65,10 @@ public abstract class PersonajeBase : MonoBehaviour
 
         Bounds caja = colisionador.bounds;
         Vector2 origen = new Vector2(caja.center.x, caja.min.y + 0.01f);
-        RaycastHit2D[] golpes = Physics2D.RaycastAll(origen, Vector2.down, margenSuelo, capaSuelo);
+        System.Collections.Generic.List<RaycastHit2D> golpes = ConsultasFisica.Rayo(origen, Vector2.down, margenSuelo, capaSuelo);
 
         enSuelo = false;
-        for (int i = 0; i < golpes.Length; i++)
+        for (int i = 0; i < golpes.Count; i++)
         {
             if (golpes[i].collider == null) continue;
             if (golpes[i].collider == colisionador) continue;

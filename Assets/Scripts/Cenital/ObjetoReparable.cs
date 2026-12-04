@@ -117,6 +117,7 @@ public class ObjetoReparable : MonoBehaviour
         Aplicar();
         // Trozos que saltan al romperse (más si queda roto del todo).
         if (colision != null) TrozoVolador.Lanzar(Centro, Estado == EstadoObjeto.Roto ? 7 : 4, Provisional.OrdenY(colision.bounds.min.y) + 6);
+        if (colision != null && Temporada.Activa) Temporada.Chispas(Centro, Provisional.OrdenY(colision.bounds.min.y) + 7);
         if (CambioEstado != null) CambioEstado(this);
         return true;
     }

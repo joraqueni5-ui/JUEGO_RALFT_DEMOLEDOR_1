@@ -186,6 +186,11 @@ public class DemoledorCenital : MonoBehaviour
     }
 
     private void OnEnable() { if (!todos.Contains(this)) todos.Add(this); }
+    private void OnDisable()
+    {
+        // Si lo apagan o lo quitan con el jugador en las manos, lo suelta (si no, el jugador quedaba en el aire para siempre).
+        if (agarrado != null) { agarrado.SoltarAgarre(); agarrado = null; }
+    }
     private void OnDestroy()
     {
         if (marcaEntrada != null) Destroy(marcaEntrada.gameObject);
@@ -335,6 +340,8 @@ public class DemoledorCenital : MonoBehaviour
         if (!tipoFijado && numero == 1) tipo = TipoDemoledor.Demoledora;
         CargarArteTipo();
         Reiniciar();
+        // Sombra en el piso: al brincar o pisotear se queda abajo y se achica, así se ve que está en el aire.
+        SombraPies.Crear(transform, dibujo, () => elevacion, new Vector2(0f, -radioCuerpo), 1.35f, 0.32f);
     }
 
     // ------------------------------------------------------------ control desde GestorJuego
@@ -488,6 +495,10 @@ public class DemoledorCenital : MonoBehaviour
             case Estado.Saltando: UpdateSalto(); break;
         }
 
+        // Seguro: si algo lo sacó del agarre (ulti, rendición, aturdido, furia...) sin lanzar al jugador, lo suelta.
+        // Antes el jugador se quedaba colgado en el aire sobre el demoledor y nunca caía.
+        if (agarrado != null && estado != Estado.Agarrando) { agarrado.SoltarAgarre(); agarrado = null; }
+
         Animar();
         AjustarDibujo();
     }
@@ -587,6 +598,7 @@ public class DemoledorCenital : MonoBehaviour
         }
         GestorAudio.Reproducir(Snd.VidrioRoto);
         GestorAudio.Reproducir(SndExtra.ChoqueMuro);
+        Temporada.Sonar(Temporada.SonidoVillano, 0.9f);   // "¡JO JO JO!" o una risa fantasmal
         CamaraPisoCenital.Temblar(0.25f, 0.5f);
         ImpactoPausa.Breve(0.07f);
         TrozoVolador.Lanzar(cruce, 9, 460);
@@ -1391,6 +1403,7 @@ public class DemoledorCenital : MonoBehaviour
     /// lejos del compañero para no lanzarlos uno encima del otro). False si no hay dónde.</summary>
     private bool IniciarAgarre(JugadorCenital j)
     {
+        if (j == null || j.Desarmado) return false;   // a un desarmado no se lo agarra
         Vector2 destino;
         if (!DestinoLanzamiento(j, out destino)) return false;
         agarrado = j;
@@ -1639,6 +1652,7 @@ public class DemoledorCenital : MonoBehaviour
         Vector2 c = Centro;
         GestorAudio.Reproducir(SndExtra.PisotonImpacto, 0.9f);
         CamaraPisoCenital.Temblar(0.2f, 0.4f);
+        ObjetoEmpujable.Impulso(Centro, 3f, 5f);
         SpriteRenderer onda = EfectoSprite.Reproducir(ArteExtra.Serie("Efectos/onda_empujon_", 4), c, 455, 2f, 12f);
         if (onda != null) onda.color = new Color(1f, 0.7f, 0.35f);
         EfectoSprite.Reproducir(ArteNiveles.De(a => a.polvoImpacto), c, 454, 1.6f, 10f);
@@ -1926,6 +1940,17 @@ public class DemoledorCenital : MonoBehaviour
         float lado = mirandoIzquierda ? 1f : -1f;
         switch (estado)
         {
+            case Estado.Caminando:
+            case Estado.Decidiendo:
+                if (velDeseada.sqrMagnitude > 0.01f)
+                {
+                    // Camina con peso: se inclina hacia donde va y rebota un poco en cada paso.
+                    if (Mathf.Abs(direccion.x) > 0.3f) giro = -Mathf.Sign(direccion.x) * 3f;
+                    float paso = Mathf.Abs(Mathf.Sin(Time.time * cuadrosCaminar * 0.5f * Mathf.PI));
+                    escala.y *= 1f + 0.03f * paso; escala.x *= 1f - 0.015f * paso;
+                }
+                else escala.y *= 1f + 0.025f * Mathf.Sin(Time.time * 3.2f);   // quieto: respira
+                break;
             case Estado.PrepEmbestida:
                 escala.y *= 0.84f; escala.x *= 1.12f;
                 giro = lado * 6f + Mathf.Sin(Time.time * 40f) * 2f;
@@ -1978,7 +2003,8 @@ public class DemoledorCenital : MonoBehaviour
             {
                 // Se agacha cargando el salto (tiembla de fuerza).
                 float kb = Mathf.Clamp01(1f - (finEstado - Time.time) / Mathf.Max(0.05f, PrepBrincoSeg));
-                escala.y *= 1f - 0.25f * kb; escala.x *= 1f + 0.18f * kb;
+                float fuerza = usandoCuadroSalto ? 0.5f : 1f;   // con el cuadro agachado ya se ve cargando
+                escala.y *= 1f - 0.25f * kb * fuerza; escala.x *= 1f + 0.18f * kb * fuerza;
                 giro = Mathf.Sin(Time.time * 45f) * 3f;
                 break;
             }
@@ -2047,6 +2073,53 @@ public class DemoledorCenital : MonoBehaviour
                 casco.sortingOrder = dibujo.sortingOrder + 1;
                 Color c = dibujo.color;
                 casco.color = new Color(1f, 1f, 1f, c.a);
+            }
+        }
+
+        // Temporada: gorro de Papá Noel o cuernos. Solo con los cuadros de caminar: en los de golpe y de salto la cabeza
+        // no está arriba del dibujo y el gorro quedaría flotando.
+        Sprite sGorro = Temporada.Arte("gorro_villano");
+        if (sGorro != null && gorroTemporada == null) gorroTemporada = Provisional.Crear(t, "GorroTemporada", sGorro, Color.white, 0);
+        if (gorroTemporada != null)
+        {
+            bool verGorro = sGorro != null && dibujo.enabled && !golpeando && !usandoCuadroSalto && estado != Estado.PrepLanzamiento &&
+                            estado != Estado.Torbellino && !(estado == Estado.Entrando && !impactoEntrada);
+            if (gorroTemporada.enabled != verGorro) gorroTemporada.enabled = verGorro;
+            if (verGorro)
+            {
+                gorroTemporada.sprite = sGorro;
+                Vector3 lg = t.localScale;
+                float anchoGorro = Temporada.EsNavidad ? 0.72f : 0.62f;
+                float bx = Mathf.Max(0.01f, sGorro.bounds.size.x);
+                gorroTemporada.transform.localScale = new Vector3(anchoGorro / bx / Mathf.Max(0.01f, Mathf.Abs(lg.x)),
+                                                                  anchoGorro / bx / Mathf.Max(0.01f, Mathf.Abs(lg.y)), 1f);
+                gorroTemporada.transform.localPosition = new Vector3(dibujo.flipX ? -b.center.x : b.center.x,
+                                                                     b.max.y - 0.2f / Mathf.Max(0.01f, Mathf.Abs(lg.y)), 0f);
+                gorroTemporada.flipX = dibujo.flipX;
+                gorroTemporada.sortingOrder = dibujo.sortingOrder + 1;
+                gorroTemporada.color = new Color(1f, 1f, 1f, dibujo.color.a);
+            }
+        }
+
+        // Apagón: en la oscuridad solo se le ven los ojos rojos (se dibujan encima de la oscuridad).
+        float oscuro = IluminacionNivel.Apagon;
+        if (oscuro > 0.02f && ojos == null)
+        {
+            ojos = new SpriteRenderer[2];
+            for (int i = 0; i < 2; i++) ojos[i] = Provisional.Crear(transform, "OjoApagon", Provisional.Circulo, new Color(1f, 0.15f, 0.1f, 0f), OscuridadApagon.OrdenOjos);
+        }
+        if (ojos != null)
+        {
+            bool verOjos = oscuro > 0.02f && dibujo.enabled && EnPiso && !Congelado;
+            float brillo = oscuro * (0.85f + 0.15f * Mathf.Sin(Time.time * 7f)) * (((int)(Time.time * 0.7f + numero) % 6 == 0 && Mathf.Repeat(Time.time * 0.7f, 1f) < 0.12f) ? 0f : 1f);   // parpadea de vez en cuando
+            float frente = mirandoIzquierda ? -1f : 1f;
+            for (int i = 0; i < 2; i++)
+            {
+                if (ojos[i].enabled != verOjos) ojos[i].enabled = verOjos;
+                if (!verOjos) continue;
+                ojos[i].transform.localPosition = new Vector3(frente * 0.1f + (i == 0 ? -0.09f : 0.09f), cabeza - 0.38f, 0f);
+                ojos[i].transform.localScale = new Vector3(0.09f, 0.06f, 1f);
+                ojos[i].color = new Color(1f, 0.18f, 0.12f, brillo);
             }
         }
 
@@ -2165,7 +2238,7 @@ public class DemoledorCenital : MonoBehaviour
     /// <summary>¿Hay una pared (u otro sólido que no sea un objeto, un personaje o un enemigo) en ese círculo?</summary>
     private bool ParedEn(Vector2 punto, float radio)
     {
-        foreach (Collider2D c in Physics2D.OverlapCircleAll(punto, radio))
+        foreach (Collider2D c in ConsultasFisica.Circulo(punto, radio))
         {
             if (c == null || c.isTrigger || c == colision) continue;
             if (c.GetComponentInParent<ObjetoReparable>() != null || c.GetComponentInParent<JugadorCenital>() != null ||
@@ -2560,6 +2633,7 @@ public class DemoledorCenital : MonoBehaviour
         if (aroPisoton != null) aroPisoton.enabled = false;
         GestorAudio.Reproducir(SndExtra.PisotonImpacto);
         CamaraPisoCenital.Temblar(0.28f, 0.55f);
+        ObjetoEmpujable.Impulso(Centro, radioPisoton + 1.5f, 6f);
         SpriteRenderer onda = EfectoSprite.Reproducir(ArteExtra.Serie("Efectos/onda_empujon_", 4), Centro, 455, radioPisoton * 1.3f, 12f);
         if (onda != null) onda.color = new Color(1f, 0.75f, 0.35f);
         EfectoSprite.Reproducir(ArteNiveles.De(a => a.polvoImpacto), Centro, 454, 2f, 10f);
@@ -2760,15 +2834,58 @@ public class DemoledorCenital : MonoBehaviour
 
     private bool Provisional_ { get { return dibujo.sprite == null || dibujo.sprite == Provisional.Cuadrado; } }
 
+    private bool usandoCuadroSalto;
+    private SpriteRenderer gorroTemporada;
+    private SpriteRenderer[] ojos;
+
+    /// <summary>
+    /// Cuadro de la serie de salto según lo que está haciendo (la serie va: agachado, despegue, en el aire, aterrizaje);
+    /// -1 si no está saltando. Antes brincaba y pisoteaba con el cuadro de caminar quieto: no parecía un salto.
+    /// </summary>
+    private int CuadroSalto()
+    {
+        Sprite[] s = animaciones.especial;
+        if (s == null || s.Length == 0) return -1;
+        float p = -1f;   // 0 agachado, 1/3 despegue, 2/3 en el aire, 1 aterrizaje
+        switch (estado)
+        {
+            case Estado.PrepBrinco: p = 0f; break;
+            case Estado.Brinco:
+            {
+                float kb = Mathf.Clamp01((Time.time - inicioBrinco) / Mathf.Max(0.05f, durBrinco));
+                p = kb < 0.18f ? 1f / 3f : (kb < 0.82f ? 2f / 3f : 1f);
+                break;
+            }
+            case Estado.PrepPisoton:
+            {
+                float k = Mathf.Clamp01((Time.time - inicioPisoton) / Mathf.Max(0.05f, finEstado - inicioPisoton));
+                p = k < 0.12f ? 0f : (k < 0.3f ? 1f / 3f : (k < 0.85f ? 2f / 3f : 1f));
+                break;
+            }
+            case Estado.Saltando: p = Time.time - inicioSalto < DuracionSubida * 0.35f ? 0f : 2f / 3f; break;
+            case Estado.Escapando: p = Time.time - inicioEscape < 0.35f ? 0f : 2f / 3f; break;
+        }
+        if (p < 0f && Time.time < finAplastePisoton && EnPiso) p = 1f;   // recién aterrizado
+        if (p < 0f) return -1;
+        return Mathf.Clamp(Mathf.RoundToInt(p * (s.Length - 1)), 0, s.Length - 1);
+    }
+
     private void Animar()
     {
         if (Mathf.Abs(direccion.x) > 0.3f) mirandoIzquierda = direccion.x < 0f;
         dibujo.flipX = mirandoIzquierda;
 
         if (golpeando && Time.time >= finGolpe) golpeando = false;
+        int cuadroSalto = golpeando ? -1 : CuadroSalto();
+        usandoCuadroSalto = cuadroSalto >= 0;
         bool usaEspecial = (estado == Estado.PrepLanzamiento || (estado == Estado.Entrando && !impactoEntrada)) &&
                            animaciones.especial != null && animaciones.especial.Length > 0;
-        if (usaEspecial)
+        if (usandoCuadroSalto)
+        {
+            // Brinco, pisotón, salto de la terraza y escape: agachado, despegue, en el aire y aterrizaje.
+            animador.MostrarCuadroFijo(animaciones.especial, cuadroSalto);
+        }
+        else if (usaEspecial)
         {
             // Preparando el lanzamiento: el salto, sin reiniciarse cuadro a cuadro.
             animador.Reproducir(animaciones.especial, cuadrosPorSegundoGolpe, false, false);
@@ -2819,7 +2936,18 @@ public class DemoledorCenital : MonoBehaviour
 
         Vector3 tam;
         if (Provisional_) tam = new Vector3(1.1f, alturaDibujo * 0.9f, 1f);
-        else { float e = alturaDibujo / b.size.y; tam = new Vector3(e, e, 1f); }
+        else
+        {
+            float alto = b.size.y;
+            if (usandoCuadroSalto)
+            {
+                // Mismo tamaño de personaje que al caminar: agachado se ve más bajo, no más grande.
+                Sprite[] ref_ = animaciones.caminarDerecha;
+                if (ref_ != null && ref_.Length > 0 && ref_[0] != null && ref_[0].bounds.size.y > 0.0001f) alto = ref_[0].bounds.size.y;
+            }
+            float e = alturaDibujo / alto;
+            tam = new Vector3(e, e, 1f);
+        }
 
         // En el lanzamiento se estira hacia arriba (brazos en alto). Con el bloque: primero se agacha y luego lo levanta.
         if (estado == Estado.PrepLanzamiento)

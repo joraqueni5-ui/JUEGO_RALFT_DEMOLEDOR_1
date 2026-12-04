@@ -16,6 +16,72 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class Muneco : PersonajeBase
 {
+    // ------------------------------------------------------------ varios jugadores (multijugador en la fachada)
+    private static readonly System.Collections.Generic.List<Muneco> todos = new System.Collections.Generic.List<Muneco>();
+    /// <summary>Todos los muñecos del nivel (1 jugando solo, de 2 a 4 en multijugador).</summary>
+    public static System.Collections.Generic.List<Muneco> Todos { get { return todos; } }
+    /// <summary>El muñeco que se maneja en ESTE equipo (null en un invitado: ahí todo llega por el espejo).</summary>
+    public static Muneco Local
+    {
+        get
+        {
+            for (int i = 0; i < todos.Count; i++)
+                if (todos[i] != null && !todos[i].controlRemoto && todos[i].enabled && todos[i].gameObject.activeInHierarchy) return todos[i];
+            return null;
+        }
+    }
+    /// <summary>Muñeco por número de jugador (0 anfitrión, 1 a 3 invitados).</summary>
+    public static Muneco PorIndice(int indice)
+    {
+        for (int i = 0; i < todos.Count; i++) if (todos[i] != null && todos[i].indiceRed == indice) return todos[i];
+        return null;
+    }
+    /// <summary>Lo de arriba de la pantalla del invitado mientras está desarmado.</summary>
+    public const string TextoDesarmado = "¡TE DESARMARON!  UN COMPAÑERO TE ARMA CON 4 MARTILLAZOS";
+    /// <summary>Un muñeco perdió una vida (en multijugador lo cuenta GestorJuego por jugador).</summary>
+    public static event System.Action<Muneco> AlPerderVida;
+    /// <summary>Un compañero lo volvió a armar.</summary>
+    public static event System.Action<Muneco> AlRevivir;
+
+    [System.NonSerialized] public int indiceRed;
+    [System.NonSerialized] public bool controlRemoto;
+
+    // Entrada que llega por la red (muñeco de un invitado).
+    private float remX;
+    private bool remArriba, remAbajo;
+    private int remSaltar, remArribaPulsado, remAbajoPulsado, remReparar;
+
+    /// <summary>Entrada del invitado que maneja este muñeco.</summary>
+    public void FijarEntradaRemota(float x, bool arriba, bool abajo, int saltar, int arribaPulsado, int abajoPulsado, int reparar)
+    {
+        remX = Mathf.Clamp(x, -1f, 1f);
+        remArriba = arriba;
+        remAbajo = abajo;
+        remSaltar = Mathf.Min(2, remSaltar + saltar);
+        remArribaPulsado = Mathf.Min(2, remArribaPulsado + arribaPulsado);
+        remAbajoPulsado = Mathf.Min(2, remAbajoPulsado + abajoPulsado);
+        remReparar = Mathf.Min(2, remReparar + reparar);
+    }
+
+    private static bool Toma(ref int contador)
+    {
+        if (contador <= 0) return false;
+        contador--;
+        return true;
+    }
+
+    /// <summary>Izquierda/derecha de este muñeco (teclado y táctil, o lo que manda su invitado).</summary>
+    private float Lado()
+    {
+        if (controlRemoto) return remX;
+        float l = 0f;
+        if (Mantenida(teclaIzquierda) || ControlesTactiles.Izquierda) l -= 1f;
+        if (Mantenida(teclaDerecha) || ControlesTactiles.Derecha) l += 1f;
+        return l;
+    }
+
+    private string SufijoSonido { get { return indiceRed > 0 ? "_" + indiceRed : ""; } }
+
     [Header("Animaciones")]
     public Sprite[] caminar;
     [Tooltip("Se usa mientras sube de un salto, de espaldas contra la fachada.")]
@@ -112,11 +178,12 @@ public class Muneco : PersonajeBase
     public int SeccionAlcanzada { get; private set; }
 
     /// <summary>True si un escombro le puede quitar una vida en este momento.</summary>
-    public bool PuedeRecibirGolpe { get { return enabled && Time.time >= finInvulnerable && !FuriaFachada.Activa && !IntroFinalJefe.EnCurso; } }
+    public bool PuedeRecibirGolpe { get { return enabled && !desarmado && Time.time >= finInvulnerable && !FuriaFachada.Activa && !IntroFinalJefe.EnCurso; } }
 
     protected override void Awake()
     {
         base.Awake();
+        if (!todos.Contains(this)) todos.Add(this);
 
         if (martillo != null && martillo.Length > 0)
         {
@@ -136,6 +203,8 @@ public class Muneco : PersonajeBase
         if (dibujo != null) dibujo.enabled = true;
     }
 
+    private void OnDestroy() { todos.Remove(this); }
+
     private void Update()
     {
         animador.Actualizar(Time.deltaTime);
@@ -143,17 +212,40 @@ public class Muneco : PersonajeBase
 
         if (reparando && Time.time >= finDeReparacion) reparando = false;
 
-        // Se leen siempre, para que un toque no quede guardado para después.
-        bool repararAhora = Pulsada(teclaReparar) | ControlesTactiles.RepararPulsado();
         // Dentro de una zona trepable, arriba (o abajo) agarra en vez de saltar.
         ZonaTrepable zonaCerca = colisionador != null ? ZonaTrepable.En(colisionador.bounds.center) : null;
-        bool soltarAhora = Pulsada(teclaSaltar) | ControlesTactiles.SaltarPulsado();
-        bool saltarAhora = soltarAhora | (zonaCerca == null && (Pulsada(teclaSubir) | ControlesTactiles.ArribaPulsado()));
-        bool arribaMantenida = Mantenida(teclaSubir) || ControlesTactiles.Arriba;
-        bool abajoMantenida = Mantenida(teclaBajarRepisa) || ControlesTactiles.Abajo;
-        bool abajoTactil = ControlesTactiles.Abajo;
-        bool bajarAhora = Pulsada(teclaBajarRepisa) || (abajoTactil && !abajoTactilAntes);
-        abajoTactilAntes = abajoTactil;
+        bool repararAhora, soltarAhora, saltarAhora, arribaMantenida, abajoMantenida, bajarAhora;
+        if (controlRemoto)
+        {
+            // Muñeco de un invitado: lo que manda por la red (los toques de este equipo no son suyos).
+            repararAhora = Toma(ref remReparar);
+            soltarAhora = Toma(ref remSaltar);
+            bool arribaP = Toma(ref remArribaPulsado);
+            saltarAhora = soltarAhora | (zonaCerca == null && arribaP);
+            arribaMantenida = remArriba;
+            abajoMantenida = remAbajo;
+            bajarAhora = Toma(ref remAbajoPulsado);
+        }
+        else
+        {
+            // Se leen siempre, para que un toque no quede guardado para después.
+            repararAhora = Pulsada(teclaReparar) | ControlesTactiles.RepararPulsado();
+            soltarAhora = Pulsada(teclaSaltar) | ControlesTactiles.SaltarPulsado();
+            saltarAhora = soltarAhora | (zonaCerca == null && (Pulsada(teclaSubir) | ControlesTactiles.ArribaPulsado()));
+            arribaMantenida = Mantenida(teclaSubir) || ControlesTactiles.Arriba;
+            abajoMantenida = Mantenida(teclaBajarRepisa) || ControlesTactiles.Abajo;
+            bool abajoTactil = ControlesTactiles.Abajo;
+            bajarAhora = Pulsada(teclaBajarRepisa) || (abajoTactil && !abajoTactilAntes);
+            abajoTactilAntes = abajoTactil;
+        }
+
+        if (desarmado)
+        {
+            // Desarmado (multijugador, sin vidas): quieto en su repisa hasta que un compañero lo arme.
+            entradaHorizontal = 0f;
+            ActualizarDesarmado();
+            return;
+        }
 
         if (Time.time < finAturdido)
         {
@@ -185,8 +277,8 @@ public class Muneco : PersonajeBase
             }
         }
 
-        GestorAudio.Bucle("poder_muneco", Snd.PoderActivoBucle, Time.time < finPoderSonido);
-        GestorAudio.Bucle("aturdido_muneco", Snd.AturdidoBucle, Time.time < finAturdido);
+        GestorAudio.Bucle("poder_muneco" + SufijoSonido, Snd.PoderActivoBucle, Time.time < finPoderSonido);
+        GestorAudio.Bucle("aturdido_muneco" + SufijoSonido, Snd.AturdidoBucle, Time.time < finAturdido);
         RevisarRepisaPisada();
         RevisarBorde();
         RevisarChoqueConDemoledor();
@@ -236,9 +328,7 @@ public class Muneco : PersonajeBase
         // Salto: se suelta hacia el costado.
         if (soltar && !reparando)
         {
-            float lado = 0f;
-            if (Mantenida(teclaIzquierda) || ControlesTactiles.Izquierda) lado -= 1f;
-            if (Mantenida(teclaDerecha) || ControlesTactiles.Derecha) lado += 1f;
+            float lado = Mathf.Round(Lado());
             if (lado == 0f) lado = mirandoDerecha ? 1f : -1f;
             mirandoDerecha = lado > 0f;
             TerminarTrepar();
@@ -307,9 +397,7 @@ public class Muneco : PersonajeBase
     // ------------------------------------------------------------ movimiento
     private void Moverse(bool saltar, bool bajar)
     {
-        float direccion = 0f;
-        if (Mantenida(teclaIzquierda) || ControlesTactiles.Izquierda) direccion -= 1f;
-        if (Mantenida(teclaDerecha) || ControlesTactiles.Derecha) direccion += 1f;
+        float direccion = Lado();
         if (!reparando && direccion != 0f) mirandoDerecha = direccion > 0f;
 
         // Martillando en una repisa se queda quieto; en el aire sigue su salto.
@@ -414,10 +502,10 @@ public class Muneco : PersonajeBase
         if (Time.time - colgandoDesde < tiempoParaResbalar) return;
 
         Bounds caja = colisionador.bounds;
-        Collider2D[] tocadas = Physics2D.OverlapBoxAll(new Vector2(caja.center.x, caja.min.y - 0.03f),
+        System.Collections.Generic.List<Collider2D> tocadas = ConsultasFisica.Caja(new Vector2(caja.center.x, caja.min.y - 0.03f),
             new Vector2(caja.size.x, 0.06f), 0f, capaSuelo);
         bool resbalo = false;
-        for (int i = 0; i < tocadas.Length; i++)
+        for (int i = 0; i < tocadas.Count; i++)
         {
             if (tocadas[i] == null || (tocadas[i].GetComponent<RepisaEdificio>() == null && tocadas[i].GetComponent<PlataformaFachada>() == null)) continue;
             Ignorar(tocadas[i]);
@@ -459,8 +547,8 @@ public class Muneco : PersonajeBase
         if (colisionador == null) return null;
         Bounds caja = colisionador.bounds;
         Vector2 origen = new Vector2(caja.center.x, caja.min.y + 0.02f);
-        RaycastHit2D[] golpes = Physics2D.RaycastAll(origen, Vector2.down, margenSuelo + 0.05f, capaSuelo);
-        for (int i = 0; i < golpes.Length; i++)
+        System.Collections.Generic.List<RaycastHit2D> golpes = ConsultasFisica.Rayo(origen, Vector2.down, margenSuelo + 0.05f, capaSuelo);
+        for (int i = 0; i < golpes.Count; i++)
         {
             if (golpes[i].collider == null || golpes[i].collider == colisionador) continue;
             RepisaEdificio r = golpes[i].collider.GetComponent<RepisaEdificio>();
@@ -487,7 +575,7 @@ public class Muneco : PersonajeBase
         if (edificio == null || cuerpo == null) return;
 
         // Con la vereda firme, caer no cuesta una vida: aterriza en la vereda. Trepando tampoco se cae.
-        if (trepando || edificio.VeredaFirme) { rebotando = false; return; }
+        if (trepando || edificio.VeredaFirme || desarmado) { rebotando = false; return; }
 
         float piso = edificio.PisoSeccion(SeccionAlcanzada);
         if (transform.position.y >= piso - margenCaida || cuerpo.linearVelocity.y > 0f) return;
@@ -524,6 +612,7 @@ public class Muneco : PersonajeBase
         rebotando = false;
         finInvulnerable = Time.time + tiempoInvulnerable;
         if (Golpeado != null) Golpeado();
+        if (AlPerderVida != null) AlPerderVida(this);
         if (!enabled) return;   // se acabó la partida
 
         RepisaEdificio segura = edificio.RepisaSegura(SeccionAlcanzada, transform.position.x);
@@ -555,6 +644,7 @@ public class Muneco : PersonajeBase
         empujeHorizontal = 0f;
         GestorAudio.Reproducir(Snd.RecibirDano);
         if (Golpeado != null) Golpeado();
+        if (AlPerderVida != null) AlPerderVida(this);
     }
 
     /// <summary>Lo deja en 'posicion', quieto y sin parpadear (al reiniciar la partida).</summary>
@@ -568,6 +658,7 @@ public class Muneco : PersonajeBase
         finInvulnerable = 0f;
         finAturdido = 0f;
         SeccionAlcanzada = 0;
+        if (desarmado) { desarmado = false; golpesRevivir = 0; OcultarDesarmado(); }
         Colocar(posicion);
         if (dibujo != null) dibujo.enabled = true;
     }
@@ -601,9 +692,20 @@ public class Muneco : PersonajeBase
         GestorAudio.Reproducir(Snd.Martillazo);
 
         if (edificio == null) edificio = EdificioAlto.Instancia;
+        // Multijugador: un compañero desarmado al alcance se vuelve a armar a martillazos (4).
+        Vector2 pechoPropio = (Vector2)transform.position + new Vector2(0f, alturaPecho);
+        for (int i = 0; i < todos.Count; i++)
+        {
+            Muneco otro = todos[i];
+            if (otro == null || otro == this || !otro.desarmado) continue;
+            if (Vector2.Distance(pechoPropio, otro.CentroCuerpo) > radioReparacion + 0.6f) continue;
+            EfectoMartillo.Golpe(otro.CentroCuerpo, 60);
+            otro.MartillazoRevivir();
+            yield break;
+        }
         if (edificio != null)
         {
-            Vector2 pecho = (Vector2)transform.position + new Vector2(0f, alturaPecho);
+            Vector2 pecho = pechoPropio;
             if (edificio.RepararMasCercano(pecho, radioReparacion))
             {
                 Progreso.Sumar("reparaciones");
@@ -613,6 +715,137 @@ public class Muneco : PersonajeBase
                 if (FuriaFachada.Activa)
                     for (int i = 0; i < 3; i++) edificio.RepararMasCercano(pecho, radioReparacion * 2.4f);
             }
+        }
+    }
+
+    // ------------------------------------------------------------ personaje elegido
+    /// <summary>El sprite que se ve (el del personaje elegido, si se aplicó).</summary>
+    public SpriteRenderer Dibujo { get { return dibujo; } }
+
+    /// <summary>
+    /// El muñeco de la fachada pasa a ser el personaje elegido (como en los pisos): sus cuadros de caminar, de espaldas
+    /// y de martillo, al mismo alto en pantalla que el muñeco original y con los pies en el mismo lugar. Así ya no parece
+    /// "otro demoledor" y en multijugador cada uno se ve con su personaje.
+    /// </summary>
+    public void AplicarPersonaje(Personajes.Ficha f)
+    {
+        if (f == null) return;
+        Sprite[] de = Personajes.SerieFluida(f, "derecha"), ar = Personajes.SerieFluida(f, "arriba"), ma = Personajes.SerieFluida(f, "martillo");
+        if (de == null || de.Length == 0 || ma == null || ma.Length == 0) return;
+        SpriteRenderer original = GetComponent<SpriteRenderer>();
+        if (original == null) original = dibujo;
+        if (original == null) return;
+
+        // Medidas del muñeco original (en el espacio del muñeco).
+        Sprite antes = caminar != null && caminar.Length > 0 && caminar[0] != null ? caminar[0] : original.sprite;
+        Vector3 esc0 = original.transform == transform ? Vector3.one : original.transform.localScale;
+        float alto0 = antes != null ? antes.bounds.size.y * Mathf.Abs(esc0.y) : 1.2f;
+        float pies0 = antes != null ? antes.bounds.min.y * Mathf.Abs(esc0.y) : 0f;
+        float centro0 = antes != null ? antes.bounds.center.x * Mathf.Abs(esc0.x) : 0f;
+
+        // El nuevo dibujo va en un hijo (así se puede escalar sin tocar el colisionador del muñeco).
+        Transform hijo = transform.Find("DibujoPersonaje");
+        SpriteRenderer nuevo = hijo != null ? hijo.GetComponent<SpriteRenderer>() : null;
+        if (nuevo == null)
+        {
+            GameObject g = new GameObject("DibujoPersonaje");
+            g.transform.SetParent(transform, false);
+            nuevo = g.AddComponent<SpriteRenderer>();
+        }
+        nuevo.sortingLayerID = original.sortingLayerID;
+        nuevo.sortingOrder = original.sortingOrder;
+        nuevo.sharedMaterial = original.sharedMaterial;
+        nuevo.spriteSortPoint = original.spriteSortPoint;
+        nuevo.sprite = de[0];
+        float k = alto0 / Mathf.Max(0.01f, de[0].bounds.size.y) * Mathf.Max(0.8f, f.escalaAltura);
+        nuevo.transform.localScale = new Vector3(k, k, 1f);
+        nuevo.transform.localPosition = new Vector3(centro0 - de[0].bounds.center.x * k, pies0 - de[0].bounds.min.y * k, 0f);
+        if (original != nuevo) original.enabled = false;
+
+        caminar = de;
+        caminarEspaldas = ar != null && ar.Length > 0 ? ar : de;
+        animacionTrepar = ar != null && ar.Length > 1 ? ar : null;
+        martillo = ma;
+        cuadrosCaminar *= Personajes.FactorCuadros(de) / Mathf.Max(0.01f, factorCuadrosAplicado);
+        cuadrosPorSegundoMartillo *= Personajes.FactorCuadros(ma) / Mathf.Max(0.01f, factorMartilloAplicado);
+        factorCuadrosAplicado = Personajes.FactorCuadros(de);
+        factorMartilloAplicado = Personajes.FactorCuadros(ma);
+        duracionReparacion = martillo.Length / Mathf.Max(1f, cuadrosPorSegundoMartillo);
+        dibujo = nuevo;
+        animador = new AnimadorSprites(nuevo);
+        animador.MostrarCuadroFijo(caminar, 0);
+    }
+
+    private float factorCuadrosAplicado = 1f, factorMartilloAplicado = 1f;
+
+    // ------------------------------------------------------------ desarmado y revivir (multijugador)
+    public const int GolpesParaRevivir = 4;
+    private bool desarmado;
+    private int golpesRevivir;
+    private TextMesh textoRevivir;
+
+    /// <summary>Se quedó sin vidas en multijugador: tirado en su repisa hasta que un compañero lo arme.</summary>
+    public bool Desarmado { get { return desarmado; } }
+
+    /// <summary>Lo deja desarmado (lo llama GestorJuego cuando se queda sin vidas en multijugador).</summary>
+    public void Desarmar()
+    {
+        if (desarmado) return;
+        desarmado = true;
+        golpesRevivir = 0;
+        StopAllCoroutines();
+        reparando = false;
+        TerminarTrepar();
+        // Queda en una repisa firme de su sección (no cae al vacío mientras espera).
+        if (edificio == null) edificio = EdificioAlto.Instancia;
+        RepisaEdificio segura = edificio != null ? edificio.RepisaSegura(SeccionAlcanzada, transform.position.x) : null;
+        if (segura != null && !enSuelo) Colocar(new Vector3(segura.CentroX, segura.Superficie + 0.02f, transform.position.z));
+        entradaHorizontal = 0f;
+        GestorAudio.Reproducir(SndExtra.GolpeFuerteJugador);
+        TextoFlotante.Mostrar(CentroCuerpo + Vector2.up * 0.9f, "¡DESARMADO!", new Color(1f, 0.4f, 0.35f), 1.8f);
+        if (textoRevivir == null)
+        {
+            textoRevivir = Provisional.CrearTexto(transform, "TextoRevivir", "", 0.2f, new Color(1f, 0.9f, 0.3f), 300);
+            textoRevivir.transform.localPosition = new Vector3(0f, 1.45f, 0f);
+        }
+        textoRevivir.gameObject.SetActive(true);
+    }
+
+    /// <summary>Un compañero le dio un martillazo: a los 4 vuelve a estar armado (con 1 vida).</summary>
+    public void MartillazoRevivir()
+    {
+        if (!desarmado) return;
+        golpesRevivir++;
+        GestorAudio.Reproducir(Snd.ObjetoReparado, 0.7f, 0.8f + golpesRevivir * 0.12f);
+        if (golpesRevivir < GolpesParaRevivir) return;
+        desarmado = false;
+        golpesRevivir = 0;
+        finInvulnerable = Time.time + 2.5f;
+        OcultarDesarmado();
+        TextoFlotante.Mostrar(CentroCuerpo + Vector2.up * 0.9f, "¡DE VUELTA!", new Color(0.4f, 1f, 0.5f), 1.8f);
+        GestorAudio.Reproducir(SndExtra.IraLista, 0.8f);
+        if (AlRevivir != null) AlRevivir(this);
+    }
+
+    private void OcultarDesarmado()
+    {
+        if (textoRevivir != null) textoRevivir.gameObject.SetActive(false);
+        if (dibujo != null) { dibujo.color = Color.white; dibujo.transform.localRotation = Quaternion.identity; }
+    }
+
+    private void ActualizarDesarmado()
+    {
+        if (cuerpo != null) cuerpo.linearVelocity = new Vector2(0f, Mathf.Min(0f, cuerpo.linearVelocity.y));
+        if (dibujo == null) return;
+        dibujo.enabled = true;
+        animador.MostrarCuadroFijo(caminar, 0);
+        dibujo.transform.localRotation = Quaternion.Euler(0f, 0f, mirandoDerecha ? 90f : -90f);
+        float pulso = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f);
+        dibujo.color = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), new Color(0.8f, 0.8f, 0.85f), pulso);
+        if (textoRevivir != null)
+        {
+            textoRevivir.text = "¡ÁRMAME!  " + golpesRevivir + "/" + GolpesParaRevivir;
+            textoRevivir.color = Color.Lerp(new Color(1f, 0.9f, 0.3f), Color.white, pulso);
         }
     }
 

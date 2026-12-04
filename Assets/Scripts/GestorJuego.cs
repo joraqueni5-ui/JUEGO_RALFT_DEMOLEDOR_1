@@ -114,15 +114,130 @@ public class GestorJuego : MonoBehaviour
     {
         if (muneco != null) muneco.enabled = activo;
         if (jugadorC != null) jugadorC.enabled = activo;
-        // Multijugador: los dos estudiantes del piso.
+        // Multijugador: todos los estudiantes del piso (y los muñecos de los invitados en la fachada).
         foreach (JugadorCenital j in JugadorCenital.Todos) if (j != null && j != jugadorC) j.enabled = activo;
+        foreach (Muneco m in Muneco.Todos) if (m != null && m != muneco && m.controlRemoto) m.enabled = activo;
     }
     private void ReaparecerJugador()
     {
         if (muneco != null) muneco.Reaparecer(inicioMuneco);
         if (jugadorC != null) jugadorC.Reaparecer(inicioMuneco);
         foreach (JugadorCenital j in JugadorCenital.Todos)
-            if (j != null && j != jugadorC) j.Reaparecer(inicioMuneco + new Vector3(1f, 0f, 0f));
+            if (j != null && j != jugadorC) j.Reaparecer(inicioMuneco + new Vector3(Mathf.Max(1, j.indiceRed), 0f, 0f));
+        foreach (Muneco m in Muneco.Todos)
+            if (m != null && m != muneco && m.controlRemoto) m.Reaparecer(inicioMuneco + new Vector3(0.7f * m.indiceRed, 0f, 0f));
+    }
+
+    // ------------------------------------------------------------ vidas de cada jugador (multijugador)
+    // En multijugador cada uno tiene SUS vidas: si a uno le pegan, solo él pierde. Sin vidas queda DESARMADO (tirado, con sus
+    // piezas alrededor) y un compañero lo vuelve a armar con 4 martillazos: vuelve con 1 vida. Si todos quedan desarmados,
+    // se pierde. Las cuenta el anfitrión y a cada invitado le llegan las suyas.
+    private bool vidasPorJugador;
+    private readonly int[] vidasRed = new int[RedJuego.MaxJugadores];
+    private readonly int[] vidasRedInicio = new int[RedJuego.MaxJugadores];
+
+    /// <summary>Vidas del jugador 'i' (en multijugador cada uno tiene las suyas).</summary>
+    public int VidasDe(int i)
+    {
+        if (!vidasPorJugador) return vidas;
+        return i >= 0 && i < vidasRed.Length ? vidasRed[i] : 0;
+    }
+
+    private void PrepararVidasRed()
+    {
+        vidasPorJugador = RedJuego.EsAnfitrionEnPartida;
+        if (!vidasPorJugador) return;
+        for (int i = 0; i < vidasRed.Length; i++)
+        {
+            int guardadas = GameSession.VidasRed[i];
+            int v = !nivelFinal && guardadas > 0 ? Mathf.Min(guardadas, vidasIniciales) : (i == 0 ? vidas : Mathf.Max(1, vidas));
+            vidasRed[i] = RedJuego.Presente(i) ? Mathf.Max(1, v) : 0;
+            vidasRedInicio[i] = vidasRed[i];
+        }
+        vidas = vidasRed[0];
+        vidasInicioPiso = vidas;
+        JugadorCenital.AlRecibirGolpe += AlGolpearJugadorRed;
+        JugadorCenital.AlRevivir += AlRevivirJugadorRed;
+        Muneco.AlPerderVida += AlGolpearMunecoRed;
+        Muneco.AlRevivir += AlRevivirMunecoRed;
+    }
+
+    private void SoltarVidasRed()
+    {
+        JugadorCenital.AlRecibirGolpe -= AlGolpearJugadorRed;
+        JugadorCenital.AlRevivir -= AlRevivirJugadorRed;
+        Muneco.AlPerderVida -= AlGolpearMunecoRed;
+        Muneco.AlRevivir -= AlRevivirMunecoRed;
+    }
+
+    private void AlGolpearJugadorRed(JugadorCenital j) { if (j != null) PerderVidaRed(j.indiceRed, j.Centro, j.Desarmar); }
+    private void AlGolpearMunecoRed(Muneco m) { if (m != null) PerderVidaRed(m.indiceRed, m.CentroCuerpo, m.Desarmar); }
+    private void AlRevivirJugadorRed(JugadorCenital j) { if (j != null) RevivirRed(j.indiceRed); }
+    private void AlRevivirMunecoRed(Muneco m) { if (m != null) RevivirRed(m.indiceRed); }
+
+    private void PerderVidaRed(int i, Vector2 donde, System.Action desarmar)
+    {
+        if (partidaTerminada || i < 0 || i >= vidasRed.Length) return;
+        vidasRed[i] = Mathf.Max(0, vidasRed[i] - 1);
+        if (i == 0) { Progreso.GolpeRecibido(); vidas = vidasRed[0]; }
+        if (vidasRed[i] > 0)
+        {
+            TextoFlotante.Mostrar(donde + Vector2.up * 1.6f, "-1 VIDA", new Color(1f, 0.45f, 0.45f), 1.4f);
+            if (i == 0) Refrescar();
+            return;
+        }
+        if (desarmar != null) desarmar();
+        if (i == 0) Refrescar();
+        if (TodosDesarmados(-1)) TerminarPartida(false);
+    }
+
+    private void RevivirRed(int i)
+    {
+        if (partidaTerminada || i < 0 || i >= vidasRed.Length) return;
+        vidasRed[i] = Mathf.Max(1, vidasRed[i]);
+        if (i == 0) { vidas = vidasRed[0]; Refrescar(); }
+    }
+
+    /// <summary>¿Todos los jugadores que quedan (sin contar a 'ignorar') están desarmados?</summary>
+    private bool TodosDesarmados(int ignorar)
+    {
+        bool alguno = false;
+        foreach (JugadorCenital j in JugadorCenital.Todos)
+        {
+            if (j == null || !j.gameObject.activeInHierarchy || j.indiceRed == ignorar) continue;
+            alguno = true;
+            if (!j.Desarmado) return false;
+        }
+        foreach (Muneco m in Muneco.Todos)
+        {
+            if (m == null || !m.gameObject.activeInHierarchy || m.indiceRed == ignorar) continue;
+            if (Espejo || (!m.controlRemoto && m != muneco)) continue;
+            alguno = true;
+            if (!m.Desarmado) return false;
+        }
+        return alguno;
+    }
+
+    /// <summary>Un invitado se fue en plena partida: deja de contar (si los que quedan están todos desarmados, se pierde).</summary>
+    public void QuitarJugadorRed(int i)
+    {
+        if (!vidasPorJugador || i <= 0 || i >= vidasRed.Length) return;
+        vidasRed[i] = 0;
+        vidasRedInicio[i] = 0;
+        if (!partidaTerminada && TodosDesarmados(i)) TerminarPartida(false);
+    }
+
+    /// <summary>Suma vidas al jugador 'i' (el que agarró el poder). Jugando solo, igual que GanarVida.</summary>
+    public bool GanarVidaDe(int i, int cantidad, int maximo)
+    {
+        if (!vidasPorJugador) return GanarVida(cantidad, maximo);
+        if (partidaTerminada || i < 0 || i >= vidasRed.Length) return false;
+        int tope = Mathf.Max(1, maximo);
+        if (corazones != null && corazones.Length > 0) tope = Mathf.Min(tope, corazones.Length);
+        if (vidasRed[i] >= tope) return false;
+        vidasRed[i] = Mathf.Min(tope, vidasRed[i] + Mathf.Max(1, cantidad));
+        if (i == 0) { vidas = vidasRed[0]; Refrescar(); }
+        return true;
     }
 
     // ------------------------------------------------------------ multijugador
@@ -172,7 +287,7 @@ public class GestorJuego : MonoBehaviour
     {
         // Aseguramos que el tiempo corra con normalidad al iniciar
         Time.timeScale = 1f;
-        if (Espejo) jugadorC = null;   // en el invitado lo maneja el anfitrión
+        if (Espejo) { jugadorC = null; muneco = null; }   // en el invitado lo maneja el anfitrión
 
         edificio = EdificioAlto.Instancia != null ? EdificioAlto.Instancia : Object.FindAnyObjectByType<EdificioAlto>();
 
@@ -192,10 +307,14 @@ public class GestorJuego : MonoBehaviour
             edificio.SeccionCompletada += AlCompletarSeccion;
             edificio.Salvado += AlSalvarEdificio;
         }
-        if (muneco != null) muneco.Golpeado += AlGolpearMuneco;
-        if (jugadorC != null) jugadorC.Golpeado += AlGolpearMuneco;
-        foreach (JugadorCenital j in JugadorCenital.Todos)
-            if (j != null && j != jugadorC) { j.Golpeado += AlGolpearMuneco; otrosJugadores.Add(j); }
+        // En multijugador cada uno pierde SUS vidas (PrepararVidasRed); jugando solo, las de siempre.
+        if (!RedJuego.EsAnfitrionEnPartida)
+        {
+            if (muneco != null) muneco.Golpeado += AlGolpearMuneco;
+            if (jugadorC != null) jugadorC.Golpeado += AlGolpearMuneco;
+            foreach (JugadorCenital j in JugadorCenital.Todos)
+                if (j != null && j != jugadorC) { j.Golpeado += AlGolpearMuneco; otrosJugadores.Add(j); }
+        }
 
         cenital = edificio as PisoCenital;
         pisos = edificio as EdificioPisos;
@@ -235,6 +354,7 @@ public class GestorJuego : MonoBehaviour
         }
         modoPisos = SelectorModoJuego.ModoPisosActivo && pisos != null;
         if (modoPisos) IniciarModoPisos();
+        PrepararVidasRed();
 
         CrearHud();
         Refrescar();
@@ -261,6 +381,7 @@ public class GestorJuego : MonoBehaviour
             edificio.SeccionCompletada -= AlCompletarSeccion;
             edificio.Salvado -= AlSalvarEdificio;
         }
+        SoltarVidasRed();
         if (muneco != null) muneco.Golpeado -= AlGolpearMuneco;
         if (jugadorC != null) jugadorC.Golpeado -= AlGolpearMuneco;
         foreach (JugadorCenital j in otrosJugadores) if (j != null) j.Golpeado -= AlGolpearMuneco;
@@ -273,8 +394,9 @@ public class GestorJuego : MonoBehaviour
         // Con una sola vida la música se acelera.
         GestorAudio.Acelerar(!partidaTerminada && !Espejo && vidas == 1);
         // Poderes activos del jugador (tiempo restante).
-        if (textoPoder != null && jugadorC != null)
+        if (textoPoder != null && jugadorC != null && Time.unscaledTime >= proximoTextoPoder)
         {
+            proximoTextoPoder = Time.unscaledTime + 0.1f;
             string poderes = jugadorC.TextoPoderes();
             if (textoPoder.text != poderes) textoPoder.text = poderes;
         }
@@ -397,6 +519,12 @@ public class GestorJuego : MonoBehaviour
     private void AlGolpearMuneco()
     {
         if (partidaTerminada) return;
+        // Tutorial: no se pierde; con la última vida solo avisa.
+        if (GameSession.Tutorial && TutorialGuiado.Activo && vidas <= 1)
+        {
+            MostrarAviso("¡AY! EN EL JUEGO DE VERDAD TE QUEDARÍAS SIN VIDAS", 2f);
+            return;
+        }
 
         vidas = Mathf.Max(0, vidas - 1);
         Progreso.GolpeRecibido();
@@ -556,6 +684,18 @@ public class GestorJuego : MonoBehaviour
     /// El jugador llegó al ascensor: pantalla de estrellas, ficha del piso siguiente y carga de su escena.
     /// Sin piso siguiente en la definición, la partida termina con la pantalla de victoria.
     /// </summary>
+    /// <summary>Tutorial: el mismo festejo y la entrada al ascensor de un piso de verdad, y luego ¡TUTORIAL COMPLETADO!</summary>
+    private IEnumerator FinTutorial()
+    {
+        enTransicion = true;
+        foreach (DemoledorCenital dc in DemoledorCenital.Todos) if (dc != null) dc.Detener();
+        yield return CelebracionPiso.Reproducir(cenital);
+        ActivarJugador(false);
+        yield return ViajeAscensor.EntrarAlAscensor(cenital);
+        enTransicion = false;
+        TutorialGuiado.AlLlegarAlAscensor();
+    }
+
     private IEnumerator FinPisoCenital()
     {
         enTransicion = true;
@@ -652,6 +792,12 @@ public class GestorJuego : MonoBehaviour
 
         int indiceSiguiente = Mathf.Max(0, siguiente.numero);
         GameSession.SeleccionarNivel(true, indiceSiguiente);
+        if (vidasPorJugador)
+        {
+            // Cada uno sube con sus vidas (el que estaba desarmado, con 1).
+            for (int i = 0; i < vidasRed.Length; i++) GameSession.VidasRed[i] = RedJuego.Presente(i) ? Mathf.Max(1, vidasRed[i]) : 0;
+            vidas = Mathf.Max(1, vidas);
+        }
         GameSession.GuardarInicioPiso(indiceSiguiente, puntos, vidas);
         Time.timeScale = 1f;
         // La definición del piso que se acaba de superar guarda el nombre de la escena que sigue.
@@ -720,6 +866,8 @@ public class GestorJuego : MonoBehaviour
     private void AlSalvarEdificio()
     {
         if (partidaTerminada) return;
+        // Tutorial: llegar al ascensor termina la práctica (pantalla de ¡TUTORIAL COMPLETADO!).
+        if (GameSession.Tutorial && TutorialGuiado.Activo && cenital != null) { StartCoroutine(FinTutorial()); return; }
         if (cenital != null)
         {
             StartCoroutine(FinPisoCenital());
@@ -848,8 +996,9 @@ public class GestorJuego : MonoBehaviour
     private void TerminarPartida(bool porDerrumbe)
     {
         if (partidaTerminada) return;
+        if (GameSession.Tutorial && TutorialGuiado.Activo) return;   // en la práctica no se pierde
         partidaTerminada = true;
-        mensajeFinal = porDerrumbe ? "¡EL EDIFICIO SE CAYÓ!" : "¡TE QUEDASTE SIN VIDAS!";
+        mensajeFinal = porDerrumbe ? "¡EL EDIFICIO SE CAYÓ!" : vidasPorJugador ? "¡TODOS QUEDARON DESARMADOS!" : "¡TE QUEDASTE SIN VIDAS!";
 
         if (demoledor != null) demoledor.Detener();
         foreach (DemoledorCenital dc in DemoledorCenital.Todos) if (dc != null) dc.Detener();
@@ -905,6 +1054,11 @@ public class GestorJuego : MonoBehaviour
         puntos = porPiso ? puntosInicioPiso : 0;
         reparaciones = porPiso ? reparacionesInicioPiso : 0;
         vidas = porPiso ? vidasInicioPiso : vidasIniciales;
+        if (vidasPorJugador)
+        {
+            for (int i = 0; i < vidasRed.Length; i++) vidasRed[i] = RedJuego.Presente(i) ? Mathf.Max(1, vidasRedInicio[i]) : 0;
+            vidas = vidasRed[0];
+        }
         mensajeFinal = "";
         mensajeTemporal = "";
 
@@ -1012,6 +1166,8 @@ public class GestorJuego : MonoBehaviour
 
     /// <summary>Animaciones del HUD: retrato del demoledor (tiembla en rabia), barra de energía que se pone roja y late
     /// cuando le queda poco, y los corazones (el que se pierde salta; con una sola vida, el último late).</summary>
+    private float proximoTextoPoder;
+
     private void AnimarHud()
     {
         bool rabia = false;
@@ -1036,7 +1192,7 @@ public class GestorJuego : MonoBehaviour
         {
             int n = 0;
             foreach (DemoledorCenital d in DemoledorCenital.Todos) if (d != null) n++;
-            string s = n > 1 || RedJuego.EnPartida ? "x2" : "";
+            string s = Espejo ? (RedJuego.DemoledoresPara(RedJuego.JugadoresPresentes) > 1 ? "x" + RedJuego.DemoledoresPara(RedJuego.JugadoresPresentes) : "") : n > 1 ? "x" + n : "";
             if (textoCuantos.text != s) textoCuantos.text = s;
         }
         if (corazones != null)

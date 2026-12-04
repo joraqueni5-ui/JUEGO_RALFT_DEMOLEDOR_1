@@ -63,10 +63,10 @@ public class JugadorCenital : MonoBehaviour
 
     // ------------------------------------------------------------ varios jugadores (multijugador)
     private static readonly System.Collections.Generic.List<JugadorCenital> todos = new System.Collections.Generic.List<JugadorCenital>();
-    /// <summary>Todos los jugadores del piso (1 en modo normal, 2 en multijugador).</summary>
+    /// <summary>Todos los jugadores del piso (1 en modo normal, de 2 a 4 en multijugador).</summary>
     public static System.Collections.Generic.List<JugadorCenital> Todos { get { return todos; } }
 
-    [NonSerialized] public int indiceRed;            // 0 = anfitrión, 1 = invitado
+    [NonSerialized] public int indiceRed;            // 0 = anfitrión, 1 a 3 = invitados
     [NonSerialized] public bool controlRemoto;       // lo maneja el otro equipo por la red
     [NonSerialized] public Personajes.Ficha personaje;
     [NonSerialized] public IraEstudiante ira;
@@ -86,15 +86,18 @@ public class JugadorCenital : MonoBehaviour
         }
     }
 
-    /// <summary>El jugador activo más cercano a 'punto' (o null).</summary>
+    /// <summary>El jugador activo más cercano a 'punto' (o null). Los desarmados solo si no queda ningún otro.</summary>
     public static JugadorCenital MasCercano(Vector2 punto)
     {
         JugadorCenital mejor = null;
         float dm = float.MaxValue;
+        bool hayArmado = false;
+        for (int i = 0; i < todos.Count; i++) if (todos[i] != null && todos[i].isActiveAndEnabled && !todos[i].desarmado) hayArmado = true;
         for (int i = 0; i < todos.Count; i++)
         {
             JugadorCenital j = todos[i];
             if (j == null || !j.isActiveAndEnabled) continue;
+            if (hayArmado && j.desarmado) continue;
             float d = (j.Centro - punto).sqrMagnitude;
             if (d < dm) { dm = d; mejor = j; }
         }
@@ -103,7 +106,7 @@ public class JugadorCenital : MonoBehaviour
         return mejor;
     }
 
-    /// <summary>Jugador por su número de red (0 anfitrión, 1 invitado).</summary>
+    /// <summary>Jugador por su número de red (0 anfitrión, 1 a 3 invitados).</summary>
     public static JugadorCenital PorIndice(int indice)
     {
         for (int i = 0; i < todos.Count; i++) if (todos[i] != null && todos[i].indiceRed == indice) return todos[i];
@@ -187,7 +190,7 @@ public class JugadorCenital : MonoBehaviour
     public bool Invencible { get { return Time.time < finInvencible || IraActiva; } }
     /// <summary>Con el poder de reparación total: cada martillazo deja el objeto intacto.</summary>
     public bool ReparacionTotal { get { return Time.time < finReparacionTotal || IraActiva; } }
-    public bool PuedeRecibirGolpe { get { return enabled && Time.time >= finInvulnerable && !Aturdido && !Invencible; } }
+    public bool PuedeRecibirGolpe { get { return enabled && !desarmado && Time.time >= finInvulnerable && !Aturdido && !Invencible; } }
     /// <summary>Zapatillas turbo activas: camina más rápido.</summary>
     public bool Turbo { get { return Time.time < finTurbo; } }
     /// <summary>Martillo dorado activo: martilla el doble de rápido y llega más lejos.</summary>
@@ -253,6 +256,8 @@ public class JugadorCenital : MonoBehaviour
         animaciones.QuitarInvalidos();
         if (animaciones.caminarArriba == null) animaciones.caminarArriba = animaciones.caminarAbajo;
         MostrarQuieto();
+        // Sombra en el piso solo mientras el demoledor lo tiene en el aire o lo lanza: se ve dónde va a caer.
+        SombraPies.Crear(transform, dibujo, () => EnElAire ? elevacionVuelo : 0f, Vector2.zero, 0.9f, 0.34f, true);
     }
 
     private void OnDisable()
@@ -282,6 +287,17 @@ public class JugadorCenital : MonoBehaviour
             return;
         }
         LeerEntrada();
+
+        if (desarmado)
+        {
+            // Desarmado (multijugador, sin vidas): no se mueve ni martilla hasta que un compañero lo arme de nuevo.
+            entrada = Vector2.zero;
+            martillando = false;
+            martillazosRemotos = 0;
+            if (!controlRemoto) ControlesTactiles.RepararPulsado();
+            ActualizarDesarmado();
+            return;
+        }
 
         bool aturdido = Aturdido;
         if (aturdido)
@@ -314,6 +330,8 @@ public class JugadorCenital : MonoBehaviour
             if (pide && Time.time >= proximoMartillo && !EntradaBloqueada) Martillar();
         }
         if (martillazosRemotos > 2) martillazosRemotos = 2;   // no se acumulan martillazos viejos
+
+        RevisarEncierro();
 
         Animar();
         Parpadear();
@@ -465,7 +483,7 @@ public class JugadorCenital : MonoBehaviour
                 GestorJuego gestor = FindAnyObjectByType<GestorJuego>();
                 PisoCenital piso = PisoCenital.Actual;
                 int maximo = piso != null && piso.Definicion != null ? piso.Definicion.vidasMaximas : 3;
-                if (gestor == null || !gestor.GanarVida(poder.valor, maximo)) return "VIDAS AL MÁXIMO";
+                if (gestor == null || !gestor.GanarVidaDe(indiceRed, poder.valor, maximo)) return "VIDAS AL MÁXIMO";
                 break;
 
             case TipoPoder.Velocidad:
@@ -533,6 +551,7 @@ public class JugadorCenital : MonoBehaviour
     /// <summary>Poderes activos con su tiempo restante, para el HUD ("INVENCIBLE 3,2 s").</summary>
     public string TextoPoderes()
     {
+        if (desarmado) return "¡TE DESARMARON!  UN COMPAÑERO TE ARMA CON " + (GolpesParaRevivir - golpesRevivir) + " MARTILLAZOS";
         bool inv = Time.time < finInvencible, rep = Time.time < finReparacionTotal;
         string t = "";
         if (IraActiva) t = Sumar(t, "¡FURIA!");
@@ -698,6 +717,17 @@ public class JugadorCenital : MonoBehaviour
         PisoCenital piso = PisoCenital.Actual;
         if (piso == null || piso.Mapa == null) return;
 
+        // Multijugador: un compañero desarmado al alcance se vuelve a armar a martillazos (4).
+        for (int i = 0; i < todos.Count; i++)
+        {
+            JugadorCenital otro = todos[i];
+            if (otro == null || otro == this || !otro.desarmado || !otro.isActiveAndEnabled) continue;
+            if (Vector2.Distance(Centro, otro.Centro) > RadioActual + 0.5f) continue;
+            if (!controlRemoto) EfectoMartillo.Golpe(otro.Centro, Provisional.OrdenY(otro.transform.position.y) + 12);
+            otro.MartillazoRevivir();
+            return;
+        }
+
         // Si un demoledor va a golpear un objeto que está al alcance, ese tiene prioridad: así se puede bloquear.
         demoledorRef = null;
         ObjetoReparable amenazado = null;
@@ -799,6 +829,7 @@ public class JugadorCenital : MonoBehaviour
         GestorAudio.Reproducir(Snd.RecibirDano);
         ComentariosJugador.Evento(ComentariosJugador.Tipo.Golpeado, this);
         if (Golpeado != null) Golpeado();
+        if (AlRecibirGolpe != null) AlRecibirGolpe(this);
         return true;
     }
 
@@ -825,8 +856,128 @@ public class JugadorCenital : MonoBehaviour
         cascoPuesto = Ficha != null && Ficha.id == "medicina";
         martillando = false;
         direccion = Vector2.down;
+        if (desarmado) { desarmado = false; golpesRevivir = 0; OcultarDesarmado(); }
         if (dibujo != null) dibujo.enabled = true;
         MostrarQuieto();
+    }
+
+    // ------------------------------------------------------------ desarmado y revivir (multijugador)
+    /// <summary>Martillazos que necesita un compañero para volver a armar a un jugador desarmado.</summary>
+    public const int GolpesParaRevivir = 4;
+    /// <summary>Un jugador recibió un golpe que le quita una vida (lo cuenta GestorJuego en multijugador).</summary>
+    public static event Action<JugadorCenital> AlRecibirGolpe;
+    /// <summary>Un compañero lo volvió a armar.</summary>
+    public static event Action<JugadorCenital> AlRevivir;
+
+    private bool desarmado;
+    private int golpesRevivir;
+    private TextMesh textoRevivir;
+    private readonly System.Collections.Generic.List<SpriteRenderer> piezas = new System.Collections.Generic.List<SpriteRenderer>();
+    private static readonly string[] NombresPiezas = { "Detalles/cable", "Detalles/papeles", "Detalles/lapices", "Detalles/escombritos" };
+
+    /// <summary>Se quedó sin vidas en multijugador: tirado en el piso, esperando que un compañero lo arme.</summary>
+    public bool Desarmado { get { return desarmado; } }
+
+    /// <summary>Lo deja desarmado (lo llama GestorJuego cuando se queda sin vidas en multijugador).</summary>
+    public void Desarmar()
+    {
+        if (desarmado) return;
+        if (agarrado || lanzado)
+        {
+            if (lanzado) transform.position = vueloHasta;
+            agarrado = lanzado = false;
+            agarrador = null;
+            elevacionVuelo = giroVuelo = 0f;
+        }
+        desarmado = true;
+        golpesRevivir = 0;
+        martillando = false;
+        entrada = Vector2.zero;
+        if (cuerpo != null) { cuerpo.simulated = true; cuerpo.linearVelocity = Vector2.zero; }
+        finTurbo = finMartilloRapido = finInvencible = finReparacionTotal = 0f;
+        GestorAudio.Reproducir(SndExtra.GolpeFuerteJugador);
+        EfectoSprite.Reproducir(ArteNiveles.De(a => a.golpeEstallido), Centro + Vector2.up * 0.4f, Provisional.OrdenY(transform.position.y) + 7, 1.2f, 14f);
+        TextoFlotante.Mostrar(Centro + Vector2.up * 1.5f, "¡DESARMADO!", new Color(1f, 0.4f, 0.35f), 1.8f);
+        if (!controlRemoto) DemoledorUnifranz.UI.Menus.PreferenciasMenus.Vibrar(300);
+
+        // Las piezas quedan regadas alrededor y un cartel pide ayuda.
+        for (int i = 0; i < NombresPiezas.Length; i++)
+        {
+            if (piezas.Count <= i)
+            {
+                SpriteRenderer sr = Provisional.Crear(transform, "Pieza" + i, ArteExtra.Uno(NombresPiezas[i]), Color.white, 0);
+                piezas.Add(sr);
+            }
+            SpriteRenderer p = piezas[i];
+            if (p == null) continue;
+            float a = i * Mathf.PI * 2f / NombresPiezas.Length + 0.4f;
+            p.transform.localPosition = new Vector3(Mathf.Cos(a) * 0.55f, Mathf.Sin(a) * 0.3f + 0.1f, 0f);
+            p.transform.localScale = Vector3.one * 0.55f;
+            p.gameObject.SetActive(p.sprite != null);
+        }
+        if (textoRevivir == null)
+        {
+            textoRevivir = Provisional.CrearTexto(transform, "TextoRevivir", "", 0.24f, new Color(1f, 0.9f, 0.3f), 300);
+            textoRevivir.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+        }
+        textoRevivir.gameObject.SetActive(true);
+    }
+
+    /// <summary>Un compañero le dio un martillazo: a los 4 vuelve a estar armado (con 1 vida).</summary>
+    public void MartillazoRevivir()
+    {
+        if (!desarmado) return;
+        golpesRevivir++;
+        GestorAudio.Reproducir(Snd.ObjetoReparado, 0.7f, 0.8f + golpesRevivir * 0.12f);
+        EfectoSprite.Reproducir(ArteNiveles.De(a => a.chispasReparar), Centro, Provisional.OrdenY(transform.position.y) + 8, 1f, 12f);
+        finSacudida = Time.time + 0.2f;
+        if (golpesRevivir >= GolpesParaRevivir) Revivir();
+    }
+
+    private void Revivir()
+    {
+        desarmado = false;
+        golpesRevivir = 0;
+        finInvulnerable = Time.time + 2.5f;
+        OcultarDesarmado();
+        TextoFlotante.Mostrar(Centro + Vector2.up * 1.5f, "¡DE VUELTA!", new Color(0.4f, 1f, 0.5f), 1.8f);
+        GestorAudio.Reproducir(SndExtra.IraLista, 0.8f);
+        EfectoSprite.Reproducir(ArteExtra.Serie("Efectos/onda_empujon_", 4), Centro, Provisional.OrdenY(transform.position.y) + 8, 1.4f, 14f);
+        if (AlRevivir != null) AlRevivir(this);
+    }
+
+    private void OcultarDesarmado()
+    {
+        foreach (SpriteRenderer p in piezas) if (p != null) p.gameObject.SetActive(false);
+        if (textoRevivir != null) textoRevivir.gameObject.SetActive(false);
+        if (dibujo != null) { dibujo.color = Color.white; dibujo.transform.localRotation = Quaternion.identity; }
+    }
+
+    /// <summary>Tirado de costado, gris, con sus piezas alrededor y el cartel "¡ÁRMAME! 1/4" titilando.</summary>
+    private void ActualizarDesarmado()
+    {
+        if (dibujo == null) return;
+        animador.Actualizar(Time.deltaTime);
+        AjustarDibujo();
+        dibujo.transform.localRotation = Quaternion.Euler(0f, 0f, dibujo.flipX ? -90f : 90f);
+        dibujo.transform.localPosition += new Vector3(0f, -0.15f, 0f);
+        float pulso = 0.5f + 0.5f * Mathf.Sin(Time.time * 4f);
+        dibujo.color = Color.Lerp(new Color(0.55f, 0.55f, 0.6f), new Color(0.8f, 0.8f, 0.85f), pulso);
+        dibujo.enabled = true;
+        int orden = Provisional.OrdenY(transform.position.y);
+        for (int i = 0; i < piezas.Count; i++)
+        {
+            SpriteRenderer p = piezas[i];
+            if (p == null) continue;
+            p.sortingOrder = orden - 1;
+            p.transform.localRotation = Quaternion.Euler(0f, 0f, 20f * Mathf.Sin(Time.time * 2f + i));
+        }
+        if (textoRevivir != null)
+        {
+            textoRevivir.text = "¡ÁRMAME!  " + golpesRevivir + "/" + GolpesParaRevivir;
+            textoRevivir.color = Color.Lerp(new Color(1f, 0.9f, 0.3f), Color.white, pulso);
+        }
+        ActualizarEstrellas(false);
     }
 
     private void Parpadear()
@@ -935,6 +1086,36 @@ public class JugadorCenital : MonoBehaviour
     private Transform agarrador;
     private float alturaAgarre, inicioVuelo, duracionVuelo, alturaVuelo, elevacionVuelo, giroVuelo;
     private Vector2 vueloDesde, vueloHasta;
+    private float inicioAgarreJugador;
+    /// <summary>Segundos máximos en las manos del demoledor: pasado ese tiempo cae solo, pase lo que pase con el demoledor.</summary>
+    private const float AgarreMaximo = 2f;
+
+    // ------------------------------------------------------------ seguro anti-encierro
+    private float proximoChequeoEncierro, tiempoEncerrado;
+
+    /// <summary>
+    /// Si el jugador queda en un hueco sin salida entre muebles (MapaCenital.EnHuecoSinSalida) más de 2 segundos, sale
+    /// de un salto hacia la zona libre más cercana. Nunca debería pasar (los lanzamientos ya no van a huecos), pero así
+    /// es imposible quedar atrapado.
+    /// </summary>
+    private void RevisarEncierro()
+    {
+        if (Time.time < proximoChequeoEncierro) return;
+        proximoChequeoEncierro = Time.time + 0.5f;
+        PisoCenital piso = PisoCenital.Actual;
+        if (piso == null || piso.Mapa == null || EnElAire || piso.Terminado) { tiempoEncerrado = 0f; return; }
+        if (!piso.Mapa.EnHuecoSinSalida(transform.position)) { tiempoEncerrado = 0f; return; }
+        tiempoEncerrado += 0.5f;
+        if (tiempoEncerrado < 2f) return;
+        tiempoEncerrado = 0f;
+        Vector2 destino;
+        if (!piso.Mapa.CeldaPrincipalCercana(transform.position, out destino)) return;
+        SerLanzado(destino, 0.6f, 1.4f);
+        TextoFlotante.Mostrar(Centro + Vector2.up * 1.2f, "¡UF! POR AQUÍ NO SE SALE", new Color(1f, 0.9f, 0.5f));
+    }
+
+    /// <summary>El sprite del cuerpo (para los gorros de temporada).</summary>
+    public SpriteRenderer Dibujo { get { return dibujo; } }
 
     /// <summary>Está en las manos del demoledor o volando.</summary>
     public bool EnElAire { get { return agarrado || lanzado; } }
@@ -942,10 +1123,12 @@ public class JugadorCenital : MonoBehaviour
     /// <summary>El demoledor lo agarra: queda en el aire sobre su cabeza hasta que lo lance o lo suelte.</summary>
     public void SerAgarrado(Transform quien, float altura)
     {
+        if (desarmado) return;
         agarrado = true;
         lanzado = false;
         agarrador = quien;
         alturaAgarre = altura;
+        inicioAgarreJugador = Time.time;
         martillando = false;
         entrada = Vector2.zero;
         finEmpuje = 0f;
@@ -956,6 +1139,7 @@ public class JugadorCenital : MonoBehaviour
     /// <summary>Sale volando en arco hasta 'destino' (pasa por encima de paredes y muebles).</summary>
     public void SerLanzado(Vector2 destino, float duracion, float altura)
     {
+        if (desarmado && !agarrado) return;
         agarrado = false;
         lanzado = true;
         agarrador = null;
@@ -971,14 +1155,36 @@ public class JugadorCenital : MonoBehaviour
     public void SoltarAgarre()
     {
         if (!agarrado) return;
-        SerLanzado((Vector2)transform.position + Vector2.down * 0.6f, 0.3f, 0.6f);
+        // Cae un poco más abajo; si ahí hay una pared o un mueble, cae justo donde está (no queda metido en la pared).
+        Vector2 aqui = transform.position;
+        Vector2 destino = aqui + Vector2.down * 0.6f;
+        if (HayParedEn(destino, 0.3f)) destino = aqui;
+        SerLanzado(destino, 0.3f, 0.6f);
+    }
+
+    /// <summary>¿Hay un sólido fijo (pared o mueble, no un personaje) en ese círculo?</summary>
+    private static bool HayParedEn(Vector2 punto, float radio)
+    {
+        foreach (Collider2D c in ConsultasFisica.Circulo(punto, radio))
+        {
+            if (c == null || c.isTrigger) continue;
+            Rigidbody2D rb = c.attachedRigidbody;
+            if (rb != null && rb.bodyType != RigidbodyType2D.Static) continue;
+            return true;
+        }
+        return false;
     }
 
     private void ActualizarVuelo()
     {
         if (agarrado)
         {
-            if (agarrador == null) { SoltarAgarre(); return; }
+            // Seguro: si el demoledor desaparece, se apaga o tarda demasiado en lanzarlo, cae solo.
+            if (agarrador == null || !agarrador.gameObject.activeInHierarchy || Time.time - inicioAgarreJugador > AgarreMaximo)
+            {
+                SoltarAgarre();
+                return;
+            }
             Vector2 p = agarrador.position;
             transform.position = p;
             if (cuerpo != null) cuerpo.position = p;
@@ -986,7 +1192,8 @@ public class JugadorCenital : MonoBehaviour
             giroVuelo = Mathf.Sin(Time.time * 22f) * 18f;   // patalea
             return;
         }
-        float k = Mathf.Clamp01((Time.time - inicioVuelo) / duracionVuelo);
+        float k = Mathf.Clamp01((Time.time - inicioVuelo) / Mathf.Max(0.05f, duracionVuelo));
+        if (float.IsNaN(k)) k = 1f;
         Vector2 pos = Vector2.Lerp(vueloDesde, vueloHasta, k);
         transform.position = pos;
         if (cuerpo != null) cuerpo.position = pos;
