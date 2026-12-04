@@ -50,6 +50,8 @@ public class CamaraSeguimiento : MonoBehaviour
     private void Awake()
     {
         camara = GetComponent<Camera>();
+        // Limpia también la franja del HUD (la cámara no la cubre): en Android quedaban restos de cuadros anteriores.
+        if (camara != null) FondoPantallaCompleta.Asegurar(camara, Color.black);
         instancia = this;
         basePosicion = transform.position;
     }

@@ -351,6 +351,38 @@ public class GestorAudio : MonoBehaviour
         g.ActualizarMusicaDeEscena();
     }
 
+    // ------------------------------------------------------------ temporada (Navidad / Halloween)
+    /// <summary>
+    /// Con la temporada activa: en el menú suena su tema (Jingle Bells / la Tocata) y en los pisos el suyo (We Wish You a
+    /// Merry Christmas / En la gruta del rey de la montaña). El nivel final, la victoria y la derrota no cambian.
+    /// </summary>
+    private string MusicaDeTemporada(string escena, string normal)
+    {
+        if (!Temporada.Activa) return normal;
+        string pista = null;
+        if (escena == Escenas.MenuPrincipal) pista = Temporada.MusicaMenu;
+        else if (escena.StartsWith("Piso")) pista = Temporada.MusicaPiso;
+        return pista != null && BuscarMusica(pista) != null ? pista : normal;
+    }
+
+    private string AmbienteMenuDeTemporada()
+    {
+        string a = Temporada.AmbienteMenu;
+        return a != null && BuscarEntrada(a) != null ? a : SndExtra.AmbienteMenu;
+    }
+
+    /// <summary>Se cambió la temporada en las opciones: el menú cambia de música y de ambiente al momento.</summary>
+    public static void RefrescarTemporada()
+    {
+        GestorAudio g = instancia;   // sin crear uno nuevo (puede llamarse al cerrar el juego)
+        if (g == null) return;
+        string n = SceneManager.GetActiveScene().name;
+        if (n != Escenas.MenuPrincipal) return;   // en los pisos se aplica al cargar el siguiente
+        g.musicaDeEscena = g.MusicaDeTemporada(n, Snd.MusicaMenu);
+        g.PonerAmbiente(g.AmbienteMenuDeTemporada());
+        g.ActualizarMusicaDeEscena();
+    }
+
     /// <summary>La música va un poco más rápida y aguda (te queda una sola vida).</summary>
     public static void Acelerar(bool activa)
     {
@@ -365,6 +397,7 @@ public class GestorAudio : MonoBehaviour
         jingleSonando = false;
         Pausar(false);
         foreach (KeyValuePair<string, AudioSource> par in bucles) if (par.Value != null) par.Value.Stop();
+        LimpiarBuclesDeInstancia(true);   // las fuentes de los mini villanos del piso anterior ya no sirven
 
         string n = escena.name;
         escenaNivelFinal = n == Escenas.NivelFinal;
@@ -381,12 +414,13 @@ public class GestorAudio : MonoBehaviour
         }
         else if (n == Escenas.FinJuego && !GameSession.Victoria && !GameSession.FlujoFinal) musicaDeEscena = "";   // la derrota suena con su jingle
         else musicaDeEscena = Snd.MusicaMenu;
+        musicaDeEscena = MusicaDeTemporada(n, musicaDeEscena);
 
         // Ambiente: se siente el lugar (gente y aire acondicionado en los pisos, viento en la terraza y la fachada).
         if (escenaNivelFinal) PonerAmbiente(SndExtra.AmbienteFachada);
         else if (n.StartsWith("Piso6")) PonerAmbiente(SndExtra.AmbienteTerraza);
         else if (escenaDeNivel) PonerAmbiente(SndExtra.AmbienteUniversidad);
-        else if (n == Escenas.MenuPrincipal) PonerAmbiente(SndExtra.AmbienteMenu);
+        else if (n == Escenas.MenuPrincipal) PonerAmbiente(AmbienteMenuDeTemporada());
         else PonerAmbiente("");
 
         if (n == Escenas.FinJuego && !GameSession.Victoria && !GameSession.FlujoFinal)
@@ -563,11 +597,51 @@ public class GestorAudio : MonoBehaviour
             else if (!v.pausada) v.nombre = null;
         }
 
+        LimpiarBuclesDeInstancia(false);
+
         // Navegación de menús (para que el sonido de "mover" solo suene al cambiar de opción con teclado o mando).
         UnityEngine.InputSystem.Keyboard k = UnityEngine.InputSystem.Keyboard.current;
         if (k != null && (k.upArrowKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame || k.leftArrowKey.wasPressedThisFrame ||
                           k.rightArrowKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame))
             ultimaNavegacion = Time.unscaledTime;
+    }
+
+    // ------------------------------------------------------------ limpieza de bucles de instancia
+    // Cada mini topadora tiene su propio bucle de motor ("topadora_17"; en el invitado "red_topadora_17"). Antes cada una dejaba
+    // una fuente de audio para siempre en este objeto, que vive toda la partida: cientos de fuentes acumuladas piso tras piso.
+    // Ahora, si una de esas fuentes lleva unos segundos callada, se borra.
+    private readonly Dictionary<string, float> calladoDesde = new Dictionary<string, float>();
+    private readonly List<string> paraBorrar = new List<string>();
+    private float proximaLimpiezaBucles;
+
+    private static bool ClaveDeInstancia(string clave)
+    {
+        return !string.IsNullOrEmpty(clave) && char.IsDigit(clave[clave.Length - 1]);
+    }
+
+    private void LimpiarBuclesDeInstancia(bool todas)
+    {
+        float t = Time.unscaledTime;
+        if (!todas && t < proximaLimpiezaBucles) return;
+        proximaLimpiezaBucles = t + 2f;
+        paraBorrar.Clear();
+        foreach (KeyValuePair<string, AudioSource> par in bucles)
+        {
+            if (!ClaveDeInstancia(par.Key)) continue;
+            AudioSource f = par.Value;
+            if (f == null) { paraBorrar.Add(par.Key); continue; }
+            if (f.isPlaying && !todas) { calladoDesde.Remove(par.Key); continue; }
+            float desde;
+            if (!calladoDesde.TryGetValue(par.Key, out desde)) { calladoDesde[par.Key] = t; desde = t; }
+            if (todas || t - desde > 6f) paraBorrar.Add(par.Key);
+        }
+        foreach (string clave in paraBorrar)
+        {
+            AudioSource f;
+            if (bucles.TryGetValue(clave, out f) && f != null) Destroy(f.gameObject);
+            bucles.Remove(clave);
+            calladoDesde.Remove(clave);
+        }
     }
 
     /// <summary>True si hace un instante se pulsó una tecla de navegación.</summary>

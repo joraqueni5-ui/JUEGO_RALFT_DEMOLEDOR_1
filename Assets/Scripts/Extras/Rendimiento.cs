@@ -97,8 +97,10 @@ public class Rendimiento : MonoBehaviour
         if (contador != null) ContarFps();
     }
 
+
     // ------------------------------------------------------------ contador de FPS
     private Text contador;
+    private readonly FrameTiming[] tiempos = new FrameTiming[1];
     private int cuadros;
     private float desde, peor;
 
@@ -131,7 +133,7 @@ public class Rendimiento : MonoBehaviour
             RectTransform rt = contador.rectTransform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
             rt.anchoredPosition = new Vector2(12f, -112f);
-            rt.sizeDelta = new Vector2(300f, 40f);
+            rt.sizeDelta = new Vector2(620f, 40f);
             desde = Time.unscaledTime;
             cuadros = 0;
             peor = 0f;
@@ -148,7 +150,16 @@ public class Rendimiento : MonoBehaviour
         if (t < 0.5f) return;
         int fps = Mathf.RoundToInt(cuadros / t);
         int minimo = peor > 0.0001f ? Mathf.RoundToInt(1f / peor) : fps;
-        contador.text = fps + " FPS  (mín " + minimo + ")";
+        // Tiempo de CPU y de GPU del último cuadro: dice qué frena al equipo (para 60 fps cada uno debe quedar bajo 16,6 ms).
+        string detalle = "";
+        FrameTimingManager.CaptureFrameTimings();
+        if (FrameTimingManager.GetLatestTimings(1, tiempos) > 0)
+        {
+            double cpu = tiempos[0].cpuFrameTime, gpu = tiempos[0].gpuFrameTime;
+            if (cpu > 0.0) detalle += "   CPU " + cpu.ToString("0.0") + " ms";
+            if (gpu > 0.0) detalle += "   GPU " + gpu.ToString("0.0") + " ms";
+        }
+        contador.text = fps + " FPS  (mín " + minimo + ")" + detalle;
         contador.color = fps >= 57 ? new Color(0.5f, 1f, 0.5f) : fps >= 45 ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.35f);
         cuadros = 0;
         peor = 0f;

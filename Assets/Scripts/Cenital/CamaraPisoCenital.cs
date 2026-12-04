@@ -104,6 +104,8 @@ public class CamaraPisoCenital : MonoBehaviour
         camara.orthographic = true;
         camara.clearFlags = CameraClearFlags.SolidColor;
         camara.backgroundColor = colorFondo;
+        // Limpia también las bandas laterales y la franja del HUD (sin esto, en Android quedaban "fantasmas" de la palanca).
+        FondoPantallaCompleta.Asegurar(camara, Color.black);
         fuerzaTemblor = 0f;
         enfoqueForzado = false;
         acercamiento = 1f;

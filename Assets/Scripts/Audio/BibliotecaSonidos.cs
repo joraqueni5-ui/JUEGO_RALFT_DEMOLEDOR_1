@@ -153,6 +153,13 @@ public static class SndExtra
             case TopadoraMotor: return 0.3f;
             case Congelado: return 0.6f;
             case AmbienteMenu: return 0.45f;
+            // Temporadas (Navidad / Halloween).
+            case "ambiente_navidad": return 0.5f;
+            case "ambiente_halloween": return 0.55f;
+            case "temporada_navidad_campanas": return 0.6f;
+            case "temporada_navidad_jojo": return 0.85f;
+            case "temporada_halloween_risa": return 0.75f;
+            case "temporada_halloween_hechizo": return 0.55f;
             case AmbienteUniversidad: return 0.75f;
             case AmbienteTerraza: return 0.6f;
             case AmbienteFachada: return 0.6f;

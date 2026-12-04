@@ -12,6 +12,7 @@ public static class BuscadorRutas
         public Vector2Int celda;
         public float g, f;
         public Nodo padre;
+        public int indice;   // posición en el montículo (-1 si no está)
     }
 
     private static readonly Vector2Int[] Vecinos =
@@ -32,6 +33,65 @@ public static class BuscadorRutas
         return (dx + dy) + (1.41421356f - 2f) * Mathf.Min(dx, dy);
     }
 
+    // Memoria reutilizada entre búsquedas (antes cada búsqueda creaba listas, diccionarios y un objeto por celda:
+    // basura de memoria y tirones en el celular cuando varios villanos buscaban camino a la vez).
+    private static readonly List<Nodo> monticulo = new List<Nodo>();
+    private static readonly Dictionary<Vector2Int, Nodo> vistos = new Dictionary<Vector2Int, Nodo>();
+    private static readonly HashSet<Vector2Int> cerrados = new HashSet<Vector2Int>();
+    private static readonly List<Nodo> reserva = new List<Nodo>();
+    private static int usados;
+
+    private static Nodo NuevoNodo(Vector2Int celda, float g, float f, Nodo padre)
+    {
+        Nodo n;
+        if (usados < reserva.Count) n = reserva[usados];
+        else { n = new Nodo(); reserva.Add(n); }
+        usados++;
+        n.celda = celda; n.g = g; n.f = f; n.padre = padre; n.indice = -1;
+        return n;
+    }
+
+    // Montículo binario por f: sacar el mejor cuesta log(n) en vez de recorrer toda la lista.
+    private static void Subir(int i)
+    {
+        Nodo n = monticulo[i];
+        while (i > 0)
+        {
+            int p = (i - 1) >> 1;
+            if (monticulo[p].f <= n.f) break;
+            monticulo[i] = monticulo[p]; monticulo[i].indice = i;
+            i = p;
+        }
+        monticulo[i] = n; n.indice = i;
+    }
+
+    private static void Bajar(int i)
+    {
+        int cuenta = monticulo.Count;
+        Nodo n = monticulo[i];
+        while (true)
+        {
+            int h = 2 * i + 1;
+            if (h >= cuenta) break;
+            if (h + 1 < cuenta && monticulo[h + 1].f < monticulo[h].f) h++;
+            if (monticulo[h].f >= n.f) break;
+            monticulo[i] = monticulo[h]; monticulo[i].indice = i;
+            i = h;
+        }
+        monticulo[i] = n; n.indice = i;
+    }
+
+    private static Nodo SacarMejor()
+    {
+        Nodo mejor = monticulo[0];
+        int ultimo = monticulo.Count - 1;
+        monticulo[0] = monticulo[ultimo];
+        monticulo.RemoveAt(ultimo);
+        if (monticulo.Count > 0) { monticulo[0].indice = 0; Bajar(0); }
+        mejor.indice = -1;
+        return mejor;
+    }
+
     /// <summary>Camino de 'desde' a 'hasta', o null si no hay.</summary>
     public static List<Vector2> Buscar(MapaCenital mapa, Vector2 desde, Vector2 hasta)
     {
@@ -39,22 +99,20 @@ public static class BuscadorRutas
         if (!mapa.CeldaTransitableCercana(desde, out inicio)) return null;
         if (!mapa.CeldaTransitableCercana(hasta, out meta)) return null;
 
-        List<Nodo> abiertos = new List<Nodo>();
-        Dictionary<Vector2Int, Nodo> vistos = new Dictionary<Vector2Int, Nodo>();
-        HashSet<Vector2Int> cerrados = new HashSet<Vector2Int>();
+        monticulo.Clear();
+        vistos.Clear();
+        cerrados.Clear();
+        usados = 0;
 
-        Nodo n0 = new Nodo { celda = inicio, g = 0f, f = Octil(inicio, meta) };
-        abiertos.Add(n0);
+        Nodo n0 = NuevoNodo(inicio, 0f, Octil(inicio, meta), null);
+        monticulo.Add(n0);
+        Subir(0);
         vistos[inicio] = n0;
 
         Nodo final = null;
-        while (abiertos.Count > 0)
+        while (monticulo.Count > 0)
         {
-            int mejor = 0;
-            for (int i = 1; i < abiertos.Count; i++) if (abiertos[i].f < abiertos[mejor].f) mejor = i;
-            Nodo actual = abiertos[mejor];
-            abiertos.RemoveAt(mejor);
-
+            Nodo actual = SacarMejor();
             if (actual.celda == meta) { final = actual; break; }
             cerrados.Add(actual.celda);
 
@@ -76,12 +134,15 @@ public static class BuscadorRutas
                     existente.g = g;
                     existente.f = g + Octil(vecina, meta);
                     existente.padre = actual;
+                    if (existente.indice >= 0) Subir(existente.indice);
+                    else { monticulo.Add(existente); Subir(monticulo.Count - 1); }
                 }
                 else
                 {
-                    Nodo nuevo = new Nodo { celda = vecina, g = g, f = g + Octil(vecina, meta), padre = actual };
+                    Nodo nuevo = NuevoNodo(vecina, g, g + Octil(vecina, meta), actual);
                     vistos[vecina] = nuevo;
-                    abiertos.Add(nuevo);
+                    monticulo.Add(nuevo);
+                    Subir(monticulo.Count - 1);
                 }
             }
         }
