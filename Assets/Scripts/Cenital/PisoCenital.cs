@@ -87,6 +87,26 @@ public class PisoCenital : EdificioAlto
             Debug.LogWarning("[Supervivencia] Falta el escenario (Resources/" + ModoSupervivencia.RutaDefinicion + "): se juega el mapa de la escena.");
         }
 
+        // TUTORIAL: el CAMPO DE PRÁCTICA (un nivel aparte con estaciones) reemplaza al mapa de la escena.
+        if (GameSession.Tutorial && !RedJuego.EnPartida)
+        {
+            DefinicionPiso tu = Resources.Load<DefinicionPiso>(TutorialGuiado.RutaDefinicion);
+            if (tu != null && tu.prefabMapa != null)
+            {
+                NivelEscena nivelTu = FindAnyObjectByType<NivelEscena>();
+                MapaCenital viejoTu = nivelTu != null && nivelTu.mapa != null ? nivelTu.mapa : GetComponentInChildren<MapaCenital>();
+                if (viejoTu == null && nivelTu != null) viejoTu = nivelTu.GetComponentInChildren<MapaCenital>();
+                if (viejoTu != null) { viejoTu.gameObject.SetActive(false); Destroy(viejoTu.gameObject); }
+                definicion = tu;
+                GameObject mapaTu = Instantiate(tu.prefabMapa, transform);
+                mapaTu.name = tu.prefabMapa.name;
+                mapa = mapaTu.GetComponent<MapaCenital>();
+                if (nivelTu != null) { nivelTu.definicion = tu; nivelTu.mapa = mapa; }
+                return;
+            }
+            Debug.LogWarning("[Tutorial] Falta el escenario (Resources/" + TutorialGuiado.RutaDefinicion + "): se juega el mapa de la escena.");
+        }
+
         // Escena de un nivel: su NivelEscena indica la definición y trae el mapa ya armado.
         NivelEscena nivel = FindAnyObjectByType<NivelEscena>();
         if (nivel != null && nivel.definicion != null)
@@ -242,6 +262,15 @@ public class PisoCenital : EdificioAlto
             if (ModoSupervivencia.Activo) ModoSupervivencia.OleadaVencida();
             else IniciarRendicion();
         }
+        AvisarCambio();
+    }
+
+    /// <summary>Tutorial: deja la energía del demoledor en 0 (se rinde y se va).</summary>
+    public void AgotarEnergia()
+    {
+        if (EnergiaAgotada || finalizado) return;
+        energiaPct = 0f;
+        IniciarRendicion();
         AvisarCambio();
     }
 

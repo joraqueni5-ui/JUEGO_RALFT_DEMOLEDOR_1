@@ -39,8 +39,14 @@ public static class InstaladorExtras
 
             // Una cuadrilla de mini villanos por demoledor.
             bool primera = true;
+            int cuadrillas = 0;
             foreach (DemoledorCenital d in Object.FindObjectsByType<DemoledorCenital>(FindObjectsInactive.Exclude))
             {
+                // Unos segundos de calma (gente caminando) antes de que llegue el demoledor.
+                d.esperaInicial = Mathf.Max(d.esperaInicial, 5.5f);
+                // Con 4 jugadores hay 3 demoledores: solo 2 traen cuadrilla (así no se llena el mapa y el celular va a 60).
+                if (cuadrillas >= 2) continue;
+                cuadrillas++;
                 GestorMiniVillanos gm = primera ? piso.GetComponent<GestorMiniVillanos>() : null;
                 if (gm == null) gm = piso.gameObject.AddComponent<GestorMiniVillanos>();
                 gm.demoledorAsignado = d;
@@ -50,13 +56,16 @@ public static class InstaladorExtras
             }
             if (piso.GetComponent<GestorMiniVillanos>() == null) piso.gameObject.AddComponent<GestorMiniVillanos>();
             if (piso.GetComponent<GestorPotenciadoresExtra>() == null) piso.gameObject.AddComponent<GestorPotenciadoresExtra>();
-            if (piso.GetComponent<IntroNivel>() == null) piso.gameObject.AddComponent<IntroNivel>();
+            // En el tutorial no hay escena de llegada: el demoledor entra cuando lo indica la lección 4.
+            if (!GameSession.Tutorial && piso.GetComponent<IntroNivel>() == null) piso.gameObject.AddComponent<IntroNivel>();
             foreach (JugadorCenital jug in Object.FindObjectsByType<JugadorCenital>(FindObjectsInactive.Exclude))
             {
                 if (jug.GetComponent<ComentariosJugador>() == null) jug.gameObject.AddComponent<ComentariosJugador>();
                 if (jug.GetComponent<IraEstudiante>() == null) jug.gameObject.AddComponent<IraEstudiante>();
             }
             if (Object.FindAnyObjectByType<DetallesEscenario>() == null) piso.gameObject.AddComponent<DetallesEscenario>();
+            // Objetos sueltos que se empujan (sillas con ruedas, pelota, conos...): los simula quien simula el piso.
+            if (piso.GetComponent<ObjetosEmpujablesPiso>() == null) piso.gameObject.AddComponent<ObjetosEmpujablesPiso>();
         }
 
         // En los dos equipos (cada uno lo arma igual): luces, cosas colgadas en las paredes y humo/chispas del daño.
@@ -75,6 +84,14 @@ public static class InstaladorExtras
             // El accesorio elegido en PREMIOS, en tu personaje.
             foreach (JugadorCenital jug in Object.FindObjectsByType<JugadorCenital>(FindObjectsInactive.Exclude))
                 if (!jug.controlRemoto) { AccesorioJugador.Poner(jug.gameObject); break; }
+            // Temporada (Navidad / Halloween): adornos del piso y gorro en los estudiantes que no llevan accesorio.
+            if (piso.GetComponent<DecoracionTemporada>() == null) piso.gameObject.AddComponent<DecoracionTemporada>();
+            if (piso.GetComponent<PlantasVivas>() == null) piso.gameObject.AddComponent<PlantasVivas>();
+            // TUTORIAL guiado (solo jugando solo, desde el botón TUTORIAL del menú).
+            if (GameSession.Tutorial && !RedJuego.EnPartida && piso.GetComponent<TutorialGuiado>() == null) piso.gameObject.AddComponent<TutorialGuiado>();
+            if (Temporada.Activa)
+                foreach (JugadorCenital jug in Object.FindObjectsByType<JugadorCenital>(FindObjectsInactive.Exclude))
+                    if (jug.controlRemoto || Progreso.AccesorioElegido <= 0) GorroTemporada.Poner(jug.gameObject, jug.Dibujo);
         }
 
         // Nivel final: nubes y pájaros en el cielo, el jefe final con sus 3 fases y el accesorio en el muñeco.
@@ -84,8 +101,15 @@ public static class InstaladorExtras
             SceneManager.MoveGameObjectToScene(cielo, escena);
             cielo.AddComponent<AmbienteFachada>();
         }
-        if (escena.name == Escenas.NivelFinal && Object.FindAnyObjectByType<JefeFinal>() == null)
+        if (escena.name == Escenas.NivelFinal && RedJuego.EsInvitadoEnPartida)
         {
+            // Invitado del multijugador: el jefe, los peligros y los muñecos los simula el anfitrión (llegan por el espejo).
+            if (Object.FindAnyObjectByType<MultijugadorNivel>() == null) MultijugadorNivel.PrepararInvitadoFachada(escena);
+        }
+        else if (escena.name == Escenas.NivelFinal && Object.FindAnyObjectByType<JefeFinal>() == null)
+        {
+            // Anfitrión del multijugador: un muñeco por cada invitado (antes de ponerle el accesorio al propio).
+            if (RedJuego.EsAnfitrionEnPartida) MultijugadorNivel.PrepararAnfitrionFachada(escena);
             GameObject jefe = new GameObject("JefeFinal");
             SceneManager.MoveGameObjectToScene(jefe, escena);
             jefe.AddComponent<JefeFinal>();
@@ -93,8 +117,13 @@ public static class InstaladorExtras
             jefe.AddComponent<IndicadorSubir>();   // si te caes: flecha "¡vuelve a subir!"
             jefe.AddComponent<PlataformasFachada>();   // sin tubos: andamios entre repisas y escalones en la planta baja
             jefe.AddComponent<IntroFinalJefe>();   // cinemática de entrada: la cámara sube, el demoledor ruge y la pantalla VS
-            Muneco m = Object.FindAnyObjectByType<Muneco>();
+            jefe.AddComponent<DetallesFachada>();   // macetas, palomas, gente que reacciona en las ventanas y la temporada
+            Muneco m = Muneco.Local != null ? Muneco.Local : Object.FindAnyObjectByType<Muneco>();
+            // El muñeco es el personaje elegido (antes era siempre el mismo y se confundía con el demoledor).
+            if (m != null && !RedJuego.EnPartida) m.AplicarPersonaje(Personajes.Actual);
             if (m != null) AccesorioJugador.Poner(m.gameObject);
+            if (m != null && Temporada.Activa && Progreso.AccesorioElegido <= 0)
+                GorroTemporada.Poner(m.gameObject, m.Dibujo != null ? m.Dibujo : m.GetComponentInChildren<SpriteRenderer>());
         }
 
         bool esNivel = (piso != null && piso.gameObject.scene == escena) || escena.name == Escenas.NivelFinal;

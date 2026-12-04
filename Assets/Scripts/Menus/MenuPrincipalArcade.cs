@@ -68,9 +68,11 @@ namespace DemoledorUnifranz.UI.Menus
             PanelAnimado[] ventanas = { panelOpciones, panelComoJugar, panelRecords, panelCreditos, panelNiveles };
             foreach (PanelAnimado v in ventanas) if (v != null) v.OcultarInmediato();
 
+            GameSession.Tutorial = false;
             RefrescarRecord();
             AgregarBotonMultijugador();
             AgregarPremiosYVersion();
+            CambiarComoJugarPorTutorial();
 
             if (textoEmpezar != null)
                 textoEmpezar.text = PreferenciasMenus.EsCelular ? "TOCA PARA EMPEZAR" : "PRESIONA ENTER O HAZ CLIC";
@@ -307,6 +309,50 @@ namespace DemoledorUnifranz.UI.Menus
 
             Text version = FabricaUIArcade.CrearTexto(lienzo.transform, "Version", "v" + Application.version, 22, new Color(1f, 1f, 1f, 0.55f), TextAnchor.LowerLeft, 2f, 0f);
             FabricaUIArcade.Colocar(version.rectTransform, new Vector2(0f, 0f), new Vector2(110f, 26f), new Vector2(200f, 30f));
+        }
+
+        // ------------------------------------------------------------ tutorial
+        /// <summary>
+        /// El botón CÓMO JUGAR (un panel de texto) pasa a ser TUTORIAL: se juega la planta baja con un guía paso a paso que
+        /// enseña los controles de PC o del celular según dónde se juegue (ver TutorialGuiado). Si todavía no se hizo,
+        /// lleva la marca "¡NUEVO!".
+        /// </summary>
+        private void CambiarComoJugarPorTutorial()
+        {
+            if (panelBotones == null) return;
+            Transform boton = panelBotones.Find("BotonComoJugar");
+            if (boton == null) return;
+            Button b = boton.GetComponent<Button>();
+            if (b != null)
+            {
+                b.onClick = new Button.ButtonClickedEvent();
+                b.onClick.AddListener(Tutorial);
+            }
+            Text t = boton.GetComponentInChildren<Text>(true);
+            if (t != null) t.text = "TUTORIAL";
+            if (!TutorialGuiado.Visto && boton.Find("Nuevo") == null)
+            {
+                Text nuevo = FabricaUIArcade.CrearTexto(boton, "Nuevo", "¡NUEVO!", 22, new Color(1f, 0.85f, 0.2f), TextAnchor.MiddleCenter, 2f, 0f);
+                RectTransform rt = nuevo.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(1f, 1f);
+                rt.anchoredPosition = new Vector2(-30f, -6f);
+                rt.sizeDelta = new Vector2(120f, 30f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, -12f);
+                nuevo.raycastTarget = false;
+                nuevo.gameObject.AddComponent<CanvasGroup>();   // Parpadeo lo necesita (lo busca en su Awake)
+                nuevo.gameObject.AddComponent<Parpadeo>().periodo = 0.7f;
+            }
+        }
+
+        /// <summary>TUTORIAL: elige personaje y se juega el CAMPO DE PRÁCTICA (nivel aparte con estaciones) paso a paso.</summary>
+        public void Tutorial()
+        {
+            SelectorPersonaje.Mostrar(() =>
+            {
+                GameSession.SeleccionarNivel(true, 0);
+                GameSession.Tutorial = true;
+                NavegadorEscenas.Cargar(Escenas.ParaPiso(0));
+            });
         }
 
         /// <summary>SUPERVIVENCIA: personaje, dificultad y al escenario EL GRAN HALL (oleadas de villanos).</summary>
